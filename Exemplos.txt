@@ -1,0 +1,3 @@
+ros2 run bvp_navigation navigation --ros-args --params-file src/bvp_navigation/config/Laplace.yaml
+
+ros2 run bvp_navigation navigation --ros-args --params-file src/bvp_navigation/config/HSP.yaml

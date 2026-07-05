@@ -1,0 +1,5 @@
+navigation_node:
+  ros__parameters:
+    linear_max_velocity: 0.2457
+    angular_max_velocity: 3.7655
+    k: 0.7

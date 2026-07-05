@@ -22,10 +22,12 @@ class NavigationNode : public rclcpp::Node
     public:
         NavigationNode()
         : Node("navigation_BVP"), count_(0)
-        {
-            cmd_vel_pub_ = this->create_publisher<geometry_msgs::msg::Twist>("cmd_vel", 10);
-            timer_ = this->create_wall_timer(
-                50ms, std::bind(&NavigationNode::cmd_vel_timer, this));
+        {   
+            Vmax_ = this->declare_parameter("linear_max_velocity", 0.2457);
+            Wmax_ = this->declare_parameter("angular_max_velocity", 3.7655);
+            k_ = this->declare_parameter("Constant k", 1.0);
+
+            cmd_vel_pub_ = this->create_publisher<geometry_msgs::msg::Twist>("cmd_vel", 10); //è publicado sempre que odom recebe mensagem
 
             goal_pose_sub_ = this->create_subscription<geometry_msgs::msg::PoseStamped>(
             "goal_pose", 10, std::bind(&NavigationNode::goalCallback, this, std::placeholders::_1));
@@ -42,39 +44,6 @@ class NavigationNode : public rclcpp::Node
         }
     
     private:
-        void cmd_vel_timer()
-        {
-            auto msg = geometry_msgs::msg::Twist();
-            if(U.size() > 0){
-                int px = std::floor((pose_[0] - originMap_[0])/resolution_);
-                int py = std::floor((pose_[1] - originMap_[1])/resolution_);
-
-                double grad_x = -(U(py,px+1) - U(py,px-1)) * 0.5;
-                double grad_y = -(U(py+1,px) - U(py-1,px)) * 0.5;
-                double theta_d = std::atan2(grad_y,grad_x);
-                double theta_e = theta_d - pose_[2];
-                double d = std::sqrt(std::pow(pose_[0] - goal_[0],2) + std::pow(pose_[1] - goal_[1],2));
-                if(d > 1.1*resolution_){
-                    msg.linear.x = Vmax_*std::tanh(kv*d)*std::exp(-std::pow(3 * theta_e, 4));
-                    msg.angular.z = Wmax_*tanh(kw*theta_e);
-                }else{
-                    msg.linear.x = 0.0;
-                    msg.angular.z = 0.0;
-                }
-
-                msg.linear.y = 0.0;
-                msg.linear.z = 0.0;
-                msg.angular.x = 0.0;
-                msg.angular.y = 0.0;
-                
-                cmd_vel_pub_->publish(msg);
-                /*RCLCPP_INFO(this->get_logger(),
-                "Publishing: linear=[%.2f, %.2f, %.2f] angular=[%.2f, %.2f, %.2f]",
-                msg.linear.x, msg.linear.y, msg.linear.z,
-                msg.angular.x, msg.angular.y, msg.angular.z);*/
-                }
-            
-        }
 
         void goalCallback(const geometry_msgs::msg::PoseStamped::SharedPtr msg)
         {   
@@ -133,9 +102,35 @@ class NavigationNode : public rclcpp::Node
         }
 
         void odomCallback(const nav_msgs::msg::Odometry::SharedPtr msg){
-                pose_ = std::vector<double>{msg->pose.pose.position.x, 
-                                            msg->pose.pose.position.y, 
-                                            tf2::getYaw(msg->pose.pose.orientation)};
+            pose_ = std::vector<double>{msg->pose.pose.position.x, 
+                                        msg->pose.pose.position.y, 
+                                        tf2::getYaw(msg->pose.pose.orientation)};
+
+            if(U.size() > 0){
+                auto msg_cmd_vel = geometry_msgs::msg::Twist();
+                int px = std::floor((pose_[0] - originMap_[0])/resolution_);
+                int py = std::floor((pose_[1] - originMap_[1])/resolution_);
+
+                double grad_x = -(U(py,px+1) - U(py,px-1)) * 0.5;
+                double grad_y = -(U(py+1,px) - U(py-1,px)) * 0.5;
+                double theta_d = std::atan2(grad_y,grad_x);
+                double theta_e = theta_d - pose_[2];
+                double d = std::sqrt(std::pow(pose_[0] - goal_[0],2) + std::pow(pose_[1] - goal_[1],2));
+                if(d > 1.1*resolution_){
+                    msg_cmd_vel.linear.x = Vmax_*std::tanh(kv*d)*std::exp(-std::pow(3 * theta_e, 4));
+                    msg_cmd_vel.angular.z = Wmax_*tanh(kw*theta_e);
+                }else{
+                    msg_cmd_vel.linear.x = 0.0;
+                    msg_cmd_vel.angular.z = 0.0;
+                }
+
+                msg_cmd_vel.linear.y = 0.0;
+                msg_cmd_vel.linear.z = 0.0;
+                msg_cmd_vel.angular.x = 0.0;
+                msg_cmd_vel.angular.y = 0.0;
+                
+                cmd_vel_pub_->publish(msg_cmd_vel);
+                }
         }
 
         rclcpp::TimerBase::SharedPtr timer_;
@@ -152,13 +147,13 @@ class NavigationNode : public rclcpp::Node
         bool new_map_ = false;
         bool new_goal_ = false;
         Eigen::MatrixXd U;
-        double k_ = 1.0;
+        double k_;
         std::vector<std::pair<int,int>> Pdes;
         double resolution_;
-        double Vmax_ = 0.3*0.8190;
-        double Wmax_ = 0.8*4.7069;
         double kv = 2;
         double kw = 1.0;
+        double Vmax_;
+        double Wmax_;
         
 };
 
