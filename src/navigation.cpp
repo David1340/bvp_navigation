@@ -123,12 +123,11 @@ class NavigationNode : public rclcpp::Node
 
                 if(U.size() > 0){
                     auto msg_cmd_vel = geometry_msgs::msg::Twist();
-                    int px = std::floor((pose_[0] - originMap_[0])/resolution_);
-                    int py = std::floor((pose_[1] - originMap_[1])/resolution_);
-
-                    double grad_x = -(U(py,px+1) - U(py,px-1)) * 0.5;
-                    double grad_y = -(U(py+1,px) - U(py-1,px)) * 0.5;
-                    double theta_d = std::atan2(grad_y,grad_x);
+                    double px = (pose_[0] - originMap_[0])/resolution_;
+                    double py = (pose_[1] - originMap_[1])/resolution_;
+                    std::vector<double> grad = bilinearGradient(U,px,py);
+                    
+                    double theta_d = std::atan2(grad[1],grad[0]);
                     double theta_e = theta_d - pose_[2];
                     double d = std::sqrt(std::pow(pose_[0] - goal_[0],2) + std::pow(pose_[1] - goal_[1],2));
                     if(d > 1.1*resolution_){
