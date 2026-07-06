@@ -38,14 +38,14 @@ int count_zero_neighbors(const Eigen::MatrixBase<Derived>& mat, int j, int i, do
 
 inline void normalize2D(double& x, double& y)
 {
-    double norm = std::sqrt(x * x + y * y);
+    double norm = std::hypot(x, y);
 
-    if (norm > 1e-12)
+    if (norm > 1e-16)
     {
         x /= norm;
         y /= norm;
     }
-    else
+    else //Ajustar isso depois
     {
         x = 0.0;
         y = 0.0;

@@ -2,7 +2,7 @@
 #include <bvp_navigation/utils.hpp>
 #include <iostream>
 
-Eigen::MatrixXd BVP(Eigen::MatrixXi& map, std::vector<std::pair<int,int>>& Pdes, double k){
+Eigen::MatrixXd BVP(Eigen::MatrixXi& map, std::vector<std::pair<int,int>> Pdes, double k){
     //variables declaration
     std::vector<int> JA;
     std::vector<int> IA;
@@ -14,6 +14,11 @@ Eigen::MatrixXd BVP(Eigen::MatrixXi& map, std::vector<std::pair<int,int>>& Pdes,
     //Coloca bordas de zeros ao redor do mapa
     Eigen::MatrixXi map_bordered = Eigen::MatrixXi::Zero(map.rows() + 2, map.cols() + 2);
     map_bordered.block(1,1,map.rows(),map.cols()) = map;
+    for(size_t cont = 0; cont < Pdes.size(); cont ++){
+        Pdes[cont].first += 1;
+        Pdes[cont].second += 1;
+        map_bordered(Pdes[cont].second,Pdes[cont].first) = 1;
+    }
     
     //Construcao de JA,IA,VA,JB,IB,VB
     auto [indices, map_indices] = nonzero(map_bordered);

@@ -6,6 +6,6 @@
 #include <vector>
 #include <utility>
 
-Eigen::MatrixXd BVP(Eigen::MatrixXi& map, std::vector<std::pair<int,int>>& Pdes, double k);  
+Eigen::MatrixXd BVP(Eigen::MatrixXi& map, std::vector<std::pair<int,int>> Pdes, double k);  
 
 #endif
