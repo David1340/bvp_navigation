@@ -13,6 +13,8 @@
 #include <nav_msgs/msg/odometry.hpp>
 #include <chrono>
 #include <cmath>
+#include <tf2_ros/buffer.h>
+#include <tf2_ros/transform_listener.h>
 #include <tf2_geometry_msgs/tf2_geometry_msgs.hpp>
 
 using namespace std::chrono_literals;
@@ -25,21 +27,24 @@ class NavigationNode : public rclcpp::Node
         {   
             Vmax_ = this->declare_parameter("linear_max_velocity", 0.2457);
             Wmax_ = this->declare_parameter("angular_max_velocity", 3.7655);
-            k_ = this->declare_parameter("Constant k", 1.0);
+            k_ = this->declare_parameter("constant_k", 1.0);
 
-            cmd_vel_pub_ = this->create_publisher<geometry_msgs::msg::Twist>("cmd_vel", 10); //è publicado sempre que odom recebe mensagem
+            cmd_vel_pub_ = this->create_publisher<geometry_msgs::msg::Twist>("cmd_vel", 10); 
+            cmd_vel_timer_ = this->create_wall_timer(50ms, 
+                                                    std::bind(&NavigationNode::send_cmd_vel, this));
 
             goal_pose_sub_ = this->create_subscription<geometry_msgs::msg::PoseStamped>(
-            "goal_pose", 10, std::bind(&NavigationNode::goalCallback, this, std::placeholders::_1));
+                            "goal_pose", 10, std::bind(&NavigationNode::goalCallback, this, std::placeholders::_1));
 
             map_sub_ = this->create_subscription<nav_msgs::msg::OccupancyGrid>( "map", 10,
             std::bind(&NavigationNode::mapCallback, this, std::placeholders::_1));
             
-            odom_sub_ = this->create_subscription<nav_msgs::msg::Odometry>( "odom", 10,
-            std::bind(&NavigationNode::odomCallback, this, std::placeholders::_1));
-            
             potential_timer_ = this->create_wall_timer( /*To obtain the potential field*/
                             200ms, std::bind(&NavigationNode::updatePotential, this));
+            
+            tf_buffer_ = std::make_shared<tf2_ros::Buffer>(this->get_clock());
+
+            tf_listener_ = std::make_shared<tf2_ros::TransformListener>(*tf_buffer_);
 
         }
     
@@ -101,44 +106,62 @@ class NavigationNode : public rclcpp::Node
 
         }
 
-        void odomCallback(const nav_msgs::msg::Odometry::SharedPtr msg){
-            pose_ = std::vector<double>{msg->pose.pose.position.x, 
-                                        msg->pose.pose.position.y, 
-                                        tf2::getYaw(msg->pose.pose.orientation)};
+        void send_cmd_vel(){
+            try {
+                geometry_msgs::msg::TransformStamped tf;
+                tf = tf_buffer_->lookupTransform(
+                    "map",
+                    "base_link",
+                    tf2::TimePointZero);
 
-            if(U.size() > 0){
-                auto msg_cmd_vel = geometry_msgs::msg::Twist();
-                int px = std::floor((pose_[0] - originMap_[0])/resolution_);
-                int py = std::floor((pose_[1] - originMap_[1])/resolution_);
+                double x = tf.transform.translation.x;
+                double y = tf.transform.translation.y;
 
-                double grad_x = -(U(py,px+1) - U(py,px-1)) * 0.5;
-                double grad_y = -(U(py+1,px) - U(py-1,px)) * 0.5;
-                double theta_d = std::atan2(grad_y,grad_x);
-                double theta_e = theta_d - pose_[2];
-                double d = std::sqrt(std::pow(pose_[0] - goal_[0],2) + std::pow(pose_[1] - goal_[1],2));
-                if(d > 1.1*resolution_){
-                    msg_cmd_vel.linear.x = Vmax_*std::tanh(kv*d)*std::exp(-std::pow(3 * theta_e, 4));
-                    msg_cmd_vel.angular.z = Wmax_*tanh(kw*theta_e);
-                }else{
-                    msg_cmd_vel.linear.x = 0.0;
-                    msg_cmd_vel.angular.z = 0.0;
+                double yaw = tf2::getYaw(tf.transform.rotation);
+
+                pose_ = std::vector<double>{x, y, yaw};
+
+                if(U.size() > 0){
+                    auto msg_cmd_vel = geometry_msgs::msg::Twist();
+                    int px = std::floor((pose_[0] - originMap_[0])/resolution_);
+                    int py = std::floor((pose_[1] - originMap_[1])/resolution_);
+
+                    double grad_x = -(U(py,px+1) - U(py,px-1)) * 0.5;
+                    double grad_y = -(U(py+1,px) - U(py-1,px)) * 0.5;
+                    double theta_d = std::atan2(grad_y,grad_x);
+                    double theta_e = theta_d - pose_[2];
+                    double d = std::sqrt(std::pow(pose_[0] - goal_[0],2) + std::pow(pose_[1] - goal_[1],2));
+                    if(d > 1.1*resolution_){
+                        msg_cmd_vel.linear.x = Vmax_*std::tanh(kv*d)*std::exp(-std::pow(3 * theta_e, 4));
+                        msg_cmd_vel.angular.z = Wmax_*tanh(kw*theta_e);
+                    }else{
+                        msg_cmd_vel.linear.x = 0.0;
+                        msg_cmd_vel.angular.z = 0.0;
+                    }
+
+                    msg_cmd_vel.linear.y = 0.0;
+                    msg_cmd_vel.linear.z = 0.0;
+                    msg_cmd_vel.angular.x = 0.0;
+                    msg_cmd_vel.angular.y = 0.0;
+                    
+                    cmd_vel_pub_->publish(msg_cmd_vel);
                 }
 
-                msg_cmd_vel.linear.y = 0.0;
-                msg_cmd_vel.linear.z = 0.0;
-                msg_cmd_vel.angular.x = 0.0;
-                msg_cmd_vel.angular.y = 0.0;
-                
-                cmd_vel_pub_->publish(msg_cmd_vel);
-                }
+            }
+            catch (tf2::TransformException &ex) {
+                RCLCPP_WARN(this->get_logger(), "%s", ex.what());
+            }
+
         }
 
-        rclcpp::TimerBase::SharedPtr timer_;
+        rclcpp::TimerBase::SharedPtr cmd_vel_timer_;
         rclcpp::TimerBase::SharedPtr potential_timer_;
         rclcpp::Publisher<geometry_msgs::msg::Twist>::SharedPtr cmd_vel_pub_;
         rclcpp::Subscription<geometry_msgs::msg::PoseStamped>::SharedPtr goal_pose_sub_;
         rclcpp::Subscription<nav_msgs::msg::OccupancyGrid>::SharedPtr map_sub_;
         rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr odom_sub_;
+        std::shared_ptr<tf2_ros::Buffer> tf_buffer_;
+        std::shared_ptr<tf2_ros::TransformListener> tf_listener_;
         size_t count_;  
         std::vector<double> goal_;
         std::vector<double> pose_;

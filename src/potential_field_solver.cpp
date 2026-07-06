@@ -1,6 +1,6 @@
 #include "bvp_navigation/potential_field_solver.hpp"
 #include <bvp_navigation/utils.hpp>
-#include "rclcpp/rclcpp.hpp"
+#include <iostream>
 
 Eigen::MatrixXd BVP(Eigen::MatrixXi& map, std::vector<std::pair<int,int>>& Pdes, double k){
     //variables declaration
