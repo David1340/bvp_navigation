@@ -8,4 +8,5 @@
 
 Eigen::MatrixXd BVP(Eigen::MatrixXi& map, std::vector<std::pair<int,int>> Pdes, double k);  
 
+std::vector<double> bilinearGradient( const Eigen::MatrixXd& U, double px, double py);
 #endif

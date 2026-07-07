@@ -91,11 +91,28 @@ class NavigationNode : public rclcpp::Node
                 RCLCPP_WARN(this->get_logger(), "Aguardando mapa e/ou goal...");
                 return;
             }
-            int x = std::floor((goal_[0] - originMap_[0])/resolution_);
-            int y = std::floor((goal_[1] - originMap_[1])/resolution_);
+            int x = static_cast<int>(std::floor((goal_[0] - originMap_[0])/resolution_));
+            int y = static_cast<int>(std::floor((goal_[1] - originMap_[1])/resolution_));
             Pdes.clear();
             Pdes.emplace_back(x, y);
             if(new_map_ || new_goal_){
+                // Calcular expansao necessaria
+                Eigen::Index pad_left   = std::max<Eigen::Index>(0, -Pdes[0].first);
+                Eigen::Index pad_right  = std::max<Eigen::Index>(0, Pdes[0].first - (map_.cols() - 1));
+                Eigen::Index pad_bottom = std::max<Eigen::Index>(0, -Pdes[0].second);
+                Eigen::Index pad_top    = std::max<Eigen::Index>(0, Pdes[0].second - (map_.rows() - 1));
+                Eigen::MatrixXi map_expandido = Eigen::MatrixXi::Ones(
+                    map_.rows() + pad_top + pad_bottom,
+                    map_.cols() + pad_left + pad_right
+                );
+
+                map_expandido.block(pad_top, pad_left, map_.rows(),map_.cols()) = map_;
+                map_ = std::move(map_expandido);
+                originMap_local_ = std::vector<double>{originMap_[0] -pad_left*resolution_, originMap_[1] -pad_bottom*resolution_};
+                x = static_cast<int>(std::floor((goal_[0] - originMap_local_[0])/resolution_));
+                y = static_cast<int>(std::floor((goal_[1] - originMap_local_[1])/resolution_));
+                Pdes.clear();
+                Pdes.emplace_back(x, y);
                 U = BVP(map_, Pdes, k_);
                 new_map_ = false;
                 new_goal_ = false;
@@ -123,8 +140,8 @@ class NavigationNode : public rclcpp::Node
 
                 if(U.size() > 0){
                     auto msg_cmd_vel = geometry_msgs::msg::Twist();
-                    double px = (pose_[0] - originMap_[0])/resolution_;
-                    double py = (pose_[1] - originMap_[1])/resolution_;
+                    double px = (pose_[0] - originMap_local_[0])/resolution_;
+                    double py = (pose_[1] - originMap_local_[1])/resolution_;
                     std::vector<double> grad = bilinearGradient(U,px,py);
                     
                     double theta_d = std::atan2(grad[1],grad[0]);
@@ -166,6 +183,7 @@ class NavigationNode : public rclcpp::Node
         std::vector<double> pose_;
         Eigen::MatrixXi map_;
         std::vector<double> originMap_;
+        std::vector<double> originMap_local_;
         bool new_map_ = false;
         bool new_goal_ = false;
         Eigen::MatrixXd U;

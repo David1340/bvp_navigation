@@ -3,3 +3,15 @@ ros2 run bvp_navigation navigation --ros-args --params-file src/bvp_navigation/c
 ros2 run bvp_navigation navigation --ros-args --params-file src/bvp_navigation/config/HSP.yaml
 
 rviz2 -d .rviz2/base_full.rviz
+
+Parar fazer:
+    imprimir os parâmetros ros, quando o nó inicia
+    Aumentar o mapa quando Pdes está fora
+    Ajustar a normalização para mapas grandes
+    Implementar GS
+    Implementar o resto da equação
+    Fazer mais testes com o teste.cpp
+    atualização do mapa local
+    Checar se o mapa mudou antes de calcular um novo mapa
+    Melhorar os logs
+    Criar nó de exploração
