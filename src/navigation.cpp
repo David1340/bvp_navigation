@@ -69,7 +69,7 @@ class NavigationNode : public rclcpp::Node
             originMap_ =  std::vector<double>{msg->info.origin.position.x,
                                             msg->info.origin.position.y};
 
-            RCLCPP_INFO(this->get_logger(), "Mapa recebido: %dx%d, resolucao=%.3f", width, height, resolution_);
+            //RCLCPP_INFO(this->get_logger(), "Mapa recebido: %dx%d, resolucao=%.3f", width, height, resolution_);
 
             map_ = Eigen::MatrixXi::Ones(height, width);
 
@@ -138,7 +138,7 @@ class NavigationNode : public rclcpp::Node
 
                 pose_ = std::vector<double>{x, y, yaw};
 
-                if(U.size() > 0){
+                if(U.size() > 0 && !goal_.empty()){
                     auto msg_cmd_vel = geometry_msgs::msg::Twist();
                     double px = (pose_[0] - originMap_local_[0])/resolution_;
                     double py = (pose_[1] - originMap_local_[1])/resolution_;
@@ -150,9 +150,12 @@ class NavigationNode : public rclcpp::Node
                     if(d > 1.1*resolution_){
                         msg_cmd_vel.linear.x = Vmax_*std::tanh(kv*d)*std::exp(-std::pow(3 * theta_e, 4));
                         msg_cmd_vel.angular.z = Wmax_*tanh(kw*theta_e);
+
                     }else{
                         msg_cmd_vel.linear.x = 0.0;
                         msg_cmd_vel.angular.z = 0.0;
+                        RCLCPP_INFO(this->get_logger(), "Chegou ao destino x: %.3f, y: %.3f", pose_[0], pose_[1]);
+                        goal_.clear();
                     }
 
                     msg_cmd_vel.linear.y = 0.0;
