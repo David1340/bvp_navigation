@@ -1,4 +1,4 @@
-navigation_node:
+navigation_BVP:
   ros__parameters:
     linear_max_velocity: 0.528 #máximo
     angular_max_velocity: 6.64 #máximo

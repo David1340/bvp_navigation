@@ -93,7 +93,7 @@ class NavigationNode : public rclcpp::Node
             {
                 new_map_ = true;
                 old_map_ = map_;
-                RCLCPP_INFO(this->get_logger(), "Mapa atualizou");
+                RCLCPP_INFO(this->get_logger(), "Mapa atualizou %d x %d",height,width);
             }     
 
         }
