@@ -40,15 +40,12 @@ inline void normalize2D(double& x, double& y)
 {
     double norm = std::hypot(x, y);
 
-    if (norm > 1e-16)
-    {
-        x /= norm;
-        y /= norm;
-    }
-    else //Ajustar isso depois
+    x /= norm;
+    y /= norm;
+
+    if (!std::isfinite(x) || !std::isfinite(y))
     {
         x = 0.0;
         y = 0.0;
     }
 }
-

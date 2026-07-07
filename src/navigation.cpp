@@ -29,6 +29,13 @@ class NavigationNode : public rclcpp::Node
             Wmax_ = this->declare_parameter("angular_max_velocity", 3.7655);
             k_ = this->declare_parameter("constant_k", 1.0);
 
+            RCLCPP_INFO(this->get_logger(), "Parameters:\n"
+                                            "linear_max_velocity = %.4f,\n"
+                                            "angular_max_velocity = %.4f,\n" 
+                                            "constant_k = %.4f.",  
+                                            Vmax_, Wmax_, k_);
+            std::this_thread::sleep_for(std::chrono::seconds(5));
+
             cmd_vel_pub_ = this->create_publisher<geometry_msgs::msg::Twist>("cmd_vel", 10); 
             cmd_vel_timer_ = this->create_wall_timer(50ms, 
                                                     std::bind(&NavigationNode::send_cmd_vel, this));
@@ -56,7 +63,7 @@ class NavigationNode : public rclcpp::Node
             goal_.push_back(msg->pose.position.x);
             goal_.push_back(msg->pose.position.y);
             new_goal_ = true;
-            RCLCPP_INFO(this->get_logger(), "Novo goal recebido: x=%.2f, y=%.2f",  goal_[0], goal_[1]);
+            RCLCPP_INFO(this->get_logger(), "New goal position: x=%.2f, y=%.2f",  goal_[0], goal_[1]);
 
         }
 
@@ -69,8 +76,6 @@ class NavigationNode : public rclcpp::Node
             originMap_ =  std::vector<double>{msg->info.origin.position.x,
                                             msg->info.origin.position.y};
 
-            //RCLCPP_INFO(this->get_logger(), "Mapa recebido: %dx%d, resolucao=%.3f", width, height, resolution_);
-
             map_ = Eigen::MatrixXi::Ones(height, width);
 
             for (int i = 0; i < height; i++) {
@@ -82,7 +87,14 @@ class NavigationNode : public rclcpp::Node
                 }
             }
             
-            new_map_ = true;
+            if (map_.rows() != old_map_.rows() ||
+                map_.cols() != old_map_.cols() ||
+                !map_.cwiseEqual(old_map_).all())
+            {
+                new_map_ = true;
+                old_map_ = map_;
+                RCLCPP_INFO(this->get_logger(), "Mapa atualizou");
+            }     
 
         }
 
@@ -185,6 +197,7 @@ class NavigationNode : public rclcpp::Node
         std::vector<double> goal_;
         std::vector<double> pose_;
         Eigen::MatrixXi map_;
+        Eigen::MatrixXi old_map_;
         std::vector<double> originMap_;
         std::vector<double> originMap_local_;
         bool new_map_ = false;
