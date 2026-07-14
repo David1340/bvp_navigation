@@ -6,6 +6,7 @@
 #include <chrono>
 #include <bvp_navigation/utils.hpp>
 #include <bvp_navigation/potential_field_solver.hpp>
+#include <cmath>
 
 
 int main() {
@@ -24,8 +25,8 @@ int main() {
     map.block(15,25,10,10) = Eigen::MatrixXi::Zero(10,10);
 
     //Criandos os valores de J,Value
-
-    Eigen::MatrixXd U = BVP(map, Pdes, 0.7);
+    const double pi = std::acos(-1.0);
+    Eigen::MatrixXd U = BVP(map, Pdes, 0.7,1.0, pi / 2.0);
 
     
     // Exporta como CSV

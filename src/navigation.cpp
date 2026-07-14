@@ -33,12 +33,16 @@ class NavigationNode : public rclcpp::Node
             Wmax_ = this->declare_parameter("angular_max_velocity", 3.7655);
             k_ = this->declare_parameter("constant_k", 1.0);
             time_scan_expiration_ = this->declare_parameter("time_scan_expiration", 5.0);
+            theta_ = this->declare_parameter("theta", 0.0);
+            ep_ = this->declare_parameter("ep", 0.0);
             RCLCPP_INFO(this->get_logger(), "Parameters:\n"
                                             "linear_max_velocity = %.4f,\n"
                                             "angular_max_velocity = %.4f,\n" 
                                             "constant_k = %.4f.\n" 
-                                            "time_scan_expiration = %.4f.\n",
-                                            Vmax_, Wmax_, k_, time_scan_expiration_);
+                                            "time_scan_expiration = %.4f.\n"
+                                            "theta = %.4f.\n"
+                                            "ep = %.4f.\n",
+                                            Vmax_, Wmax_, k_, time_scan_expiration_, theta_, ep_);
             std::this_thread::sleep_for(std::chrono::seconds(3));
 
             tf_buffer_ = std::make_shared<tf2_ros::Buffer>(this->get_clock());
@@ -236,7 +240,7 @@ class NavigationNode : public rclcpp::Node
                     }
                 }
 
-                U = BVP(map_BVP_, Pdes, k_);
+                U = BVP(map_BVP_, Pdes, k_, ep_, theta_);
                 new_map_ = false;
                 new_goal_ = false;
 
@@ -321,7 +325,10 @@ class NavigationNode : public rclcpp::Node
         bool new_map_ = false;
         bool new_goal_ = false;
         Eigen::MatrixXd U;
+        //Parametro do BPV
         double k_;
+        double ep_;
+        double theta_;
         std::vector<std::pair<int,int>> Pdes;
         double resolution_;
         double kv = 2;

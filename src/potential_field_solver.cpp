@@ -2,12 +2,14 @@
 #include <bvp_navigation/utils.hpp>
 #include <iostream>
 
-Eigen::MatrixXd BVP(Eigen::MatrixXi& map, std::vector<std::pair<int,int>> Pdes, double k_){
+Eigen::MatrixXd BVP(Eigen::MatrixXi& map, std::vector<std::pair<int,int>> Pdes, 
+    double k_, const double ep, const double theta){
     Eigen::MatrixXd k = Eigen::MatrixXd::Ones(map.rows(), map.cols()) * k_;
-    return BVP(map, Pdes, k);
+    return BVP(map, Pdes, k, ep, theta);
 }
 
-Eigen::MatrixXd BVP(Eigen::MatrixXi& map, std::vector<std::pair<int,int>> Pdes, const Eigen::MatrixXd& k_){
+Eigen::MatrixXd BVP(Eigen::MatrixXi& map, std::vector<std::pair<int,int>> Pdes, 
+    const Eigen::MatrixXd& k_, const double ep, const double theta){
     //variables declaration
     std::vector<int> JA;
     std::vector<int> IA;
@@ -15,7 +17,9 @@ Eigen::MatrixXd BVP(Eigen::MatrixXi& map, std::vector<std::pair<int,int>> Pdes, 
     std::vector<int> JB;
     std::vector<int> IB;
     std::vector<double> VB;
-
+    double vx = std::cos(theta);
+    double vy = std::sin(theta);
+    
     //Coloca bordas de zeros ao redor do mapa
     Eigen::MatrixXi map_bordered = Eigen::MatrixXi::Zero(map.rows() + 2, map.cols() + 2);
     Eigen::MatrixXd k = Eigen::MatrixXd::Ones(k_.rows() + 2, k_.cols() + 2);
@@ -37,10 +41,19 @@ Eigen::MatrixXd BVP(Eigen::MatrixXi& map, std::vector<std::pair<int,int>> Pdes, 
         int idcn;
 
         if(Nc == 0){ //interior do dominio
-            if(map_indices(j+1,i) != -1) {idcn = map_indices(j+1,i); JA.emplace_back(idc); IA.emplace_back(idcn); VA.emplace_back(k(j,i)*0.25);}
-            if(map_indices(j-1,i) != -1) {idcn = map_indices(j-1,i); JA.emplace_back(idc); IA.emplace_back(idcn); VA.emplace_back(k(j,i)*0.25);}
-            if(map_indices(j,i+1) != -1) {idcn = map_indices(j,i+1); JA.emplace_back(idc); IA.emplace_back(idcn); VA.emplace_back(k(j,i)*0.25);}
-            if(map_indices(j,i-1) != -1) {idcn = map_indices(j,i-1); JA.emplace_back(idc); IA.emplace_back(idcn); VA.emplace_back(k(j,i)*0.25);}
+            if(map_indices(j+1,i) != -1) {
+                idcn = map_indices(j+1,i); JA.emplace_back(idc); IA.emplace_back(idcn); 
+                VA.emplace_back(k(j,i)*(0.25 + vy*ep/8));}
+            if(map_indices(j-1,i) != -1) {
+                idcn = map_indices(j-1,i); 
+                JA.emplace_back(idc); 
+                IA.emplace_back(idcn); 
+                VA.emplace_back(k(j,i)*(0.25 - vy*ep/8));}
+            if(map_indices(j,i+1) != -1) {
+                idcn = map_indices(j,i+1); JA.emplace_back(idc); IA.emplace_back(idcn); 
+                VA.emplace_back(k(j,i)*(0.25 + vx*ep/8));}
+            if(map_indices(j,i-1) != -1) {
+                idcn = map_indices(j,i-1); JA.emplace_back(idc); IA.emplace_back(idcn); VA.emplace_back(k(j,i)*(0.25 - vx*ep/8));}
 
         }else{ //contorno
             if(Nc == 1){//Dirchlet u = 0

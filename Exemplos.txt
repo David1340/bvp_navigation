@@ -8,8 +8,6 @@ rviz2 -d .rviz2/base_full.rviz
 
 Parar fazer:
     Implementar GS
-    Implementar o resto da equação
     Fazer mais testes com o teste.cpp
-    atualização do mapa local
     Criar nó de exploração
     verificar offset do slam toolbox
