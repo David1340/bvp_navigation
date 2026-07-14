@@ -11,11 +11,15 @@
 #include <geometry_msgs/msg/pose_stamped.hpp>
 #include <nav_msgs/msg/occupancy_grid.hpp>
 #include <nav_msgs/msg/odometry.hpp>
+#include <sensor_msgs/msg/laser_scan.hpp>
 #include <chrono>
 #include <cmath>
+#include <mutex>
 #include <tf2_ros/buffer.h>
 #include <tf2_ros/transform_listener.h>
 #include <tf2_geometry_msgs/tf2_geometry_msgs.hpp>
+#include <tf2/LinearMath/Transform.h>
+#include <tf2/LinearMath/Vector3.h>
 
 using namespace std::chrono_literals;
 
@@ -36,6 +40,10 @@ class NavigationNode : public rclcpp::Node
                                             Vmax_, Wmax_, k_);
             std::this_thread::sleep_for(std::chrono::seconds(5));
 
+            tf_buffer_ = std::make_shared<tf2_ros::Buffer>(this->get_clock());
+
+            tf_listener_ = std::make_shared<tf2_ros::TransformListener>(*tf_buffer_);
+
             cmd_vel_pub_ = this->create_publisher<geometry_msgs::msg::Twist>("cmd_vel", 10); 
             cmd_vel_timer_ = this->create_wall_timer(50ms, 
                                                     std::bind(&NavigationNode::send_cmd_vel, this));
@@ -43,19 +51,64 @@ class NavigationNode : public rclcpp::Node
             goal_pose_sub_ = this->create_subscription<geometry_msgs::msg::PoseStamped>(
                             "goal_pose", 10, std::bind(&NavigationNode::goalCallback, this, std::placeholders::_1));
 
-            map_sub_ = this->create_subscription<nav_msgs::msg::OccupancyGrid>( "map", 10,
-            std::bind(&NavigationNode::mapCallback, this, std::placeholders::_1));
+            map_sub_ = this->create_subscription<nav_msgs::msg::OccupancyGrid>( 
+                "map", 10, std::bind(&NavigationNode::mapCallback, this, std::placeholders::_1));
+
+            scan_sub_ = this->create_subscription<sensor_msgs::msg::LaserScan>(
+                "scan", 10, std::bind(&NavigationNode::scanCallback, this, std::placeholders::_1));
             
             potential_timer_ = this->create_wall_timer( /*To obtain the potential field*/
                             200ms, std::bind(&NavigationNode::updatePotential, this));
             
-            tf_buffer_ = std::make_shared<tf2_ros::Buffer>(this->get_clock());
 
-            tf_listener_ = std::make_shared<tf2_ros::TransformListener>(*tf_buffer_);
 
         }
     
     private:
+
+        void scanCallback(const sensor_msgs::msg::LaserScan::SharedPtr msg)
+        {
+            if(map_SLAM_.size() == 0) {return;}
+
+            geometry_msgs::msg::TransformStamped tf_msg;
+
+            try {
+                tf_msg = tf_buffer_->lookupTransform(
+                    map_frame_, msg->header.frame_id, tf2::TimePointZero);
+            } catch (const tf2::TransformException & ex) {
+                RCLCPP_WARN(this->get_logger(), "TF lookup failed: %s", ex.what());
+                return;
+            }
+
+            tf2::Transform tf_scan_to_map;
+            tf2::fromMsg(tf_msg.transform, tf_scan_to_map);
+            
+            std::lock_guard<std::mutex> lock(map_mutex_);
+
+            last_scan_.clear();
+            for (size_t k = 0; k < msg->ranges.size(); ++k) {
+                const double r = msg->ranges[k];
+                if (!std::isfinite(r) || r < msg->range_min || r > msg->range_max) {
+                    continue;
+                }
+                if (r > trust_range_) {
+                    continue;
+                }
+
+                const double angle = msg->angle_min + static_cast<double>(k) * msg->angle_increment;
+                const double scan_x = r * std::cos(angle);
+                const double scan_y = r * std::sin(angle);
+
+                // point in the laser frame
+                tf2::Vector3 p_scan(scan_x, scan_y, 0.0);
+
+                // point transformed into the map frame
+                tf2::Vector3 p_map = tf_scan_to_map * p_scan;
+
+                last_scan_.emplace_back(p_map.x(), p_map.y());
+
+            }
+        }
 
         void goalCallback(const geometry_msgs::msg::PoseStamped::SharedPtr msg)
         {   
@@ -75,32 +128,36 @@ class NavigationNode : public rclcpp::Node
             
             originMap_ =  std::vector<double>{msg->info.origin.position.x,
                                             msg->info.origin.position.y};
+            
+            map_frame_ = msg->header.frame_id;
 
-            map_ = Eigen::MatrixXi::Ones(height, width);
+            map_SLAM_ = Eigen::MatrixXi::Ones(height, width);
 
             for (int i = 0; i < height; i++) {
                 for (int j = 0; j < width; j++) {
                     int index = i * width + j;
                     if(msg->data[index] == 100){
-                        map_(i, j) = 0;
+                        map_SLAM_(i, j) = 0;
                     }
                 }
             }
             
-            if (map_.rows() != old_map_.rows() ||
-                map_.cols() != old_map_.cols() ||
-                !map_.cwiseEqual(old_map_).all())
+            if (map_SLAM_.rows() != old_map_.rows() ||
+                map_SLAM_.cols() != old_map_.cols() ||
+                !map_SLAM_.cwiseEqual(old_map_).all())
             {
                 new_map_ = true;
-                old_map_ = map_;
+                old_map_ = map_SLAM_;
                 RCLCPP_INFO(this->get_logger(), "Mapa atualizou %d x %d",height,width);
             }     
 
         }
 
         void updatePotential(){
-            if (map_.size() == 0 || goal_.empty()) {
-                RCLCPP_WARN(this->get_logger(), "Aguardando mapa e/ou goal...");
+            if (map_SLAM_.size() == 0 || goal_.empty() || last_scan_.empty()) {
+                RCLCPP_WARN(this->get_logger(), "Mapa está vazio: %s", map_SLAM_.size() == 0 ? "true" : "false");
+                RCLCPP_WARN(this->get_logger(), "Não há destinos selecionados: %s", goal_.empty() ? "true" : "false");
+                RCLCPP_WARN(this->get_logger(), "Não há scan disponível: %s", last_scan_.empty() ? "true" : "false");
                 return;
             }
             int x = static_cast<int>(std::floor((goal_[0] - originMap_[0])/resolution_));
@@ -110,22 +167,31 @@ class NavigationNode : public rclcpp::Node
             if(new_map_ || new_goal_){
                 // Calcular expansao necessaria
                 Eigen::Index pad_left   = std::max<Eigen::Index>(0, -Pdes[0].first);
-                Eigen::Index pad_right  = std::max<Eigen::Index>(0, Pdes[0].first - (map_.cols() - 1));
+                Eigen::Index pad_right  = std::max<Eigen::Index>(0, Pdes[0].first - (map_SLAM_.cols() - 1));
                 Eigen::Index pad_bottom = std::max<Eigen::Index>(0, -Pdes[0].second);
-                Eigen::Index pad_top    = std::max<Eigen::Index>(0, Pdes[0].second - (map_.rows() - 1));
-                Eigen::MatrixXi map_expandido = Eigen::MatrixXi::Ones(
-                    map_.rows() + pad_top + pad_bottom,
-                    map_.cols() + pad_left + pad_right
+                Eigen::Index pad_top    = std::max<Eigen::Index>(0, Pdes[0].second - (map_SLAM_.rows() - 1));
+                map_BVP_ = Eigen::MatrixXi::Ones(
+                    map_SLAM_.rows() + pad_top + pad_bottom,
+                    map_SLAM_.cols() + pad_left + pad_right
                 );
 
-                map_expandido.block(pad_top, pad_left, map_.rows(),map_.cols()) = map_;
-                map_ = std::move(map_expandido);
-                originMap_local_ = std::vector<double>{originMap_[0] -pad_left*resolution_, originMap_[1] -pad_bottom*resolution_};
-                x = static_cast<int>(std::floor((goal_[0] - originMap_local_[0])/resolution_));
-                y = static_cast<int>(std::floor((goal_[1] - originMap_local_[1])/resolution_));
+                map_BVP_.block(pad_top, pad_left, map_SLAM_.rows(),map_SLAM_.cols()) = map_SLAM_;
+    
+                originMap_BPV_ = std::vector<double>{originMap_[0] -pad_left*resolution_, originMap_[1] -pad_bottom*resolution_};
+                x = static_cast<int>(std::floor((goal_[0] - originMap_BPV_[0])/resolution_));
+                y = static_cast<int>(std::floor((goal_[1] - originMap_BPV_[1])/resolution_));
                 Pdes.clear();
                 Pdes.emplace_back(x, y);
-                U = BVP(map_, Pdes, k_);
+
+                for (const auto& scan_point : last_scan_) {
+                    int scan_x = static_cast<int>(std::floor((scan_point.first - originMap_BPV_[0]) / resolution_));
+                    int scan_y = static_cast<int>(std::floor((scan_point.second - originMap_BPV_[1]) / resolution_));
+                    if (scan_x >= 0 && scan_x < map_BVP_.cols() && scan_y >= 0 && scan_y < map_BVP_.rows()) {
+                        map_BVP_(scan_y, scan_x) = 0; // Mark as obstacle
+                    }
+                }
+
+                U = BVP(map_BVP_, Pdes, k_);
                 new_map_ = false;
                 new_goal_ = false;
 
@@ -152,8 +218,8 @@ class NavigationNode : public rclcpp::Node
 
                 if(U.size() > 0 && !goal_.empty()){
                     auto msg_cmd_vel = geometry_msgs::msg::Twist();
-                    double px = (pose_[0] - originMap_local_[0])/resolution_;
-                    double py = (pose_[1] - originMap_local_[1])/resolution_;
+                    double px = (pose_[0] - originMap_BPV_[0])/resolution_;
+                    double py = (pose_[1] - originMap_BPV_[1])/resolution_;
                     std::vector<double> grad = bilinearGradient(U,px,py);
                     
                     double theta_d = std::atan2(grad[1],grad[0]);
@@ -191,15 +257,20 @@ class NavigationNode : public rclcpp::Node
         rclcpp::Subscription<geometry_msgs::msg::PoseStamped>::SharedPtr goal_pose_sub_;
         rclcpp::Subscription<nav_msgs::msg::OccupancyGrid>::SharedPtr map_sub_;
         rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr odom_sub_;
+        rclcpp::Subscription<sensor_msgs::msg::LaserScan>::SharedPtr scan_sub_;
         std::shared_ptr<tf2_ros::Buffer> tf_buffer_;
         std::shared_ptr<tf2_ros::TransformListener> tf_listener_;
+        std::mutex map_mutex_;
         size_t count_;  
         std::vector<double> goal_;
         std::vector<double> pose_;
-        Eigen::MatrixXi map_;
+        Eigen::MatrixXi map_SLAM_;
+        Eigen::MatrixXi map_BVP_;
         Eigen::MatrixXi old_map_;
+        std::vector<std::pair<double,double>> last_scan_;
         std::vector<double> originMap_;
-        std::vector<double> originMap_local_;
+        std::vector<double> originMap_BPV_;
+        std::vector<double> originScan_;
         bool new_map_ = false;
         bool new_goal_ = false;
         Eigen::MatrixXd U;
@@ -210,6 +281,8 @@ class NavigationNode : public rclcpp::Node
         double kw = 1.0;
         double Vmax_;
         double Wmax_;
+        double trust_range_ = 100.0;
+        std::string map_frame_;
         
 };
 

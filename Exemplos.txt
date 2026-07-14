@@ -2,6 +2,8 @@ ros2 run bvp_navigation navigation --ros-args --params-file src/bvp_navigation/c
 
 ros2 run bvp_navigation navigation --ros-args --params-file src/bvp_navigation/config/HSP.yaml
 
+ros2 run bvp_navigation navigation --ros-args --params-file src/bvp_navigation/config/ul.yaml
+
 rviz2 -d .rviz2/base_full.rviz
 
 Parar fazer:
@@ -10,3 +12,4 @@ Parar fazer:
     Fazer mais testes com o teste.cpp
     atualização do mapa local
     Criar nó de exploração
+    verificar offset do slam toolbox
