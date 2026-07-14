@@ -2,7 +2,12 @@
 #include <bvp_navigation/utils.hpp>
 #include <iostream>
 
-Eigen::MatrixXd BVP(Eigen::MatrixXi& map, std::vector<std::pair<int,int>> Pdes, double k){
+Eigen::MatrixXd BVP(Eigen::MatrixXi& map, std::vector<std::pair<int,int>> Pdes, double k_){
+    Eigen::MatrixXd k = Eigen::MatrixXd::Ones(map.rows(), map.cols()) * k_;
+    return BVP(map, Pdes, k);
+}
+
+Eigen::MatrixXd BVP(Eigen::MatrixXi& map, std::vector<std::pair<int,int>> Pdes, const Eigen::MatrixXd& k_){
     //variables declaration
     std::vector<int> JA;
     std::vector<int> IA;
@@ -13,7 +18,9 @@ Eigen::MatrixXd BVP(Eigen::MatrixXi& map, std::vector<std::pair<int,int>> Pdes, 
 
     //Coloca bordas de zeros ao redor do mapa
     Eigen::MatrixXi map_bordered = Eigen::MatrixXi::Zero(map.rows() + 2, map.cols() + 2);
+    Eigen::MatrixXd k = Eigen::MatrixXd::Ones(k_.rows() + 2, k_.cols() + 2);
     map_bordered.block(1,1,map.rows(),map.cols()) = map;
+    k.block(1,1,k_.rows(),k_.cols()) = k_;
     for(size_t cont = 0; cont < Pdes.size(); cont ++){
         Pdes[cont].first += 1;
         Pdes[cont].second += 1;
@@ -30,10 +37,10 @@ Eigen::MatrixXd BVP(Eigen::MatrixXi& map, std::vector<std::pair<int,int>> Pdes, 
         int idcn;
 
         if(Nc == 0){ //interior do dominio
-            if(map_indices(j+1,i) != -1) {idcn = map_indices(j+1,i); JA.emplace_back(idc); IA.emplace_back(idcn); VA.emplace_back(k*0.25);}
-            if(map_indices(j-1,i) != -1) {idcn = map_indices(j-1,i); JA.emplace_back(idc); IA.emplace_back(idcn); VA.emplace_back(k*0.25);}
-            if(map_indices(j,i+1) != -1) {idcn = map_indices(j,i+1); JA.emplace_back(idc); IA.emplace_back(idcn); VA.emplace_back(k*0.25);}
-            if(map_indices(j,i-1) != -1) {idcn = map_indices(j,i-1); JA.emplace_back(idc); IA.emplace_back(idcn); VA.emplace_back(k*0.25);}
+            if(map_indices(j+1,i) != -1) {idcn = map_indices(j+1,i); JA.emplace_back(idc); IA.emplace_back(idcn); VA.emplace_back(k(j,i)*0.25);}
+            if(map_indices(j-1,i) != -1) {idcn = map_indices(j-1,i); JA.emplace_back(idc); IA.emplace_back(idcn); VA.emplace_back(k(j,i)*0.25);}
+            if(map_indices(j,i+1) != -1) {idcn = map_indices(j,i+1); JA.emplace_back(idc); IA.emplace_back(idcn); VA.emplace_back(k(j,i)*0.25);}
+            if(map_indices(j,i-1) != -1) {idcn = map_indices(j,i-1); JA.emplace_back(idc); IA.emplace_back(idcn); VA.emplace_back(k(j,i)*0.25);}
 
         }else{ //contorno
             if(Nc == 1){//Dirchlet u = 0
@@ -43,11 +50,11 @@ Eigen::MatrixXd BVP(Eigen::MatrixXi& map, std::vector<std::pair<int,int>> Pdes, 
                 if(map_indices(j,i-1) == -1) {idcn = map_indices(j,i+1); JB.emplace_back(idc); IB.emplace_back(idcn); VB.emplace_back(0);}
             }else if(Nc == 2){
                 if(map_indices(j-1,i) == -1 && map_indices(j+1,i) == -1){ // Aplico a equacao 1D como se estivesse no interior do dominio
-                    idcn = map_indices(j,i+1); JB.emplace_back(idc); IB.emplace_back(idcn); VB.emplace_back(k*0.5);
-                    idcn = map_indices(j,i-1); JB.emplace_back(idc); IB.emplace_back(idcn); VB.emplace_back(k*0.5);
+                    idcn = map_indices(j,i+1); JB.emplace_back(idc); IB.emplace_back(idcn); VB.emplace_back(k(j,i)*0.5);
+                    idcn = map_indices(j,i-1); JB.emplace_back(idc); IB.emplace_back(idcn); VB.emplace_back(k(j,i)*0.5);
                 }else if(map_indices(j,i-1) == -1 && map_indices(j,i+1) == -1){ // Aplico a equacao 1D como se estivesse no interior do dominio
-                    idcn = map_indices(j+1,i); JB.emplace_back(idc); IB.emplace_back(idcn); VB.emplace_back(k*0.5);
-                    idcn = map_indices(j-1,i); JB.emplace_back(idc); IB.emplace_back(idcn); VB.emplace_back(k*0.5);
+                    idcn = map_indices(j+1,i); JB.emplace_back(idc); IB.emplace_back(idcn); VB.emplace_back(k(j,i)*0.5);
+                    idcn = map_indices(j-1,i); JB.emplace_back(idc); IB.emplace_back(idcn); VB.emplace_back(k(j,i)*0.5);
                 }else{ //Contorno
                     if(map_indices(j+1,i) == -1) {idcn = map_indices(j-1,i); JB.emplace_back(idc); IB.emplace_back(idcn); VB.emplace_back(0);}
                     if(map_indices(j-1,i) == -1) {idcn = map_indices(j+1,i); JB.emplace_back(idc); IB.emplace_back(idcn); VB.emplace_back(0);}

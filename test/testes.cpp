@@ -10,7 +10,7 @@
 
 int main() {
     //Construção de mapa custom
-    const int n = 200; //dimensão do mapa
+    const int n = 100; //dimensão do mapa
     // Destino
     std::vector<std::pair<int,int>> Pdes;
     Pdes.emplace_back(n/2 + 1,n/2 +1);
@@ -21,17 +21,17 @@ int main() {
     map.col(0) = Eigen::Matrix<int,n,1>::Zero();
     map.col(map.cols() - 1) = Eigen::Matrix<int,n,1>::Zero();
     //Obstáculo
-    map.block(10,10,10,10) = Eigen::MatrixXi::Zero(10,10);
+    map.block(15,25,10,10) = Eigen::MatrixXi::Zero(10,10);
 
     //Criandos os valores de J,Value
 
-    Eigen::MatrixXd U = BVP(map, Pdes, 1.0);
+    Eigen::MatrixXd U = BVP(map, Pdes, 0.7);
 
     
     // Exporta como CSV
-    std::ofstream file("C:/desenvolvimento/BVP/potencial.csv");
+    std::ofstream file("src/bvp_navigation/test/potencial.csv");
     if (!file.is_open()) {
-        std::cerr << "Erro ao abrir o arquivo!\n";
+        std::cerr << "Erro ao abrir o arquivo src/bvp_navigation/test/potencial.csv!\n";
         return 1;
     }
     for (int j = 0; j < U.rows(); j++) {
@@ -46,9 +46,9 @@ int main() {
 
     // Exporta mapa como CSV
     
-    file.open("C:/desenvolvimento/BVP/mapa.csv");
+    file.open("src/bvp_navigation/test/mapa.csv");
     if (!file.is_open()) {
-        std::cerr << "Erro ao abrir o arquivo!\n";
+        std::cerr << "Erro ao abrir o arquivo src/bvp_navigation/test/mapa.csv!\n";
         return 1;
     }
     for (int j = 0; j < map.rows(); j++) {

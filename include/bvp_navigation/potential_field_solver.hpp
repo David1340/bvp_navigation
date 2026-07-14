@@ -6,7 +6,8 @@
 #include <vector>
 #include <utility>
 
-Eigen::MatrixXd BVP(Eigen::MatrixXi& map, std::vector<std::pair<int,int>> Pdes, double k);  
+Eigen::MatrixXd BVP(Eigen::MatrixXi& map, std::vector<std::pair<int,int>> Pdes, double k_);
+Eigen::MatrixXd BVP(Eigen::MatrixXi& map, std::vector<std::pair<int,int>> Pdes, const Eigen::MatrixXd& k_);
 
 std::vector<double> bilinearGradient( const Eigen::MatrixXd& U, double px, double py);
 #endif
