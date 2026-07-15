@@ -30,6 +30,10 @@ add_executable(navigation
               src/navigation.cpp
               src/potential_field_solver.cpp)
 
+add_executable(exploration 
+              src/exploration.cpp
+              src/potential_field_solver.cpp)
+
 add_executable(teste
               test/testes.cpp
               src/potential_field_solver.cpp)
@@ -43,14 +47,26 @@ ament_target_dependencies(navigation
                           tf2_ros
                           tf2_geometry_msgs)
 
+ament_target_dependencies(exploration  
+                          rclcpp 
+                          geometry_msgs 
+                          nav_msgs
+                          sensor_msgs
+                          tf2
+                          tf2_ros
+                          tf2_geometry_msgs)
+
 target_link_libraries(navigation Eigen3::Eigen)
+target_link_libraries(exploration Eigen3::Eigen)
 target_link_libraries(teste Eigen3::Eigen ${OpenCV_LIBS})
 
 target_include_directories(navigation PRIVATE ${CMAKE_SOURCE_DIR}/include)
+target_include_directories(exploration PRIVATE ${CMAKE_SOURCE_DIR}/include)
 target_include_directories(teste PRIVATE ${CMAKE_SOURCE_DIR}/include ${OpenCV_INCLUDE_DIRS})
 
 install(TARGETS
   navigation
+  exploration
   teste
   DESTINATION lib/${PROJECT_NAME})
 
