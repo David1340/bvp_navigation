@@ -38,8 +38,7 @@ The package is structured for use with ROS 2 maps and TF, and augments the stati
 bvp_navigation/
 ├── config/
 │   ├── HSP.yaml
-│   ├── Laplace.yaml
-│   └── ul.yaml
+│   └── Laplace.yaml
 ├── include/bvp_navigation/
 │   ├── potential_field_solver.hpp
 │   └── utils.hpp
@@ -186,7 +185,12 @@ source install/setup.bash
 ros2 run bvp_navigation exploration
 ```
 
-At the moment, the parameter YAML files in `config/` are written for the `navigation_BVP` node name. If you want to reuse them with `exploration_BVP`, duplicate or rename the YAML root key accordingly.
+Run with one of the packaged parameter files:
+
+```bash
+source install/setup.bash
+ros2 run bvp_navigation exploration --ros-args --params-file src/bvp_navigation/config/HSP.yaml
+```
 
 ### Offline solver test
 
@@ -231,7 +235,8 @@ The current config files are:
 
 - `config/HSP.yaml`
 - `config/Laplace.yaml`
-- `config/ul.yaml`
+
+Each file now includes parameter blocks for both `navigation_BVP` and `exploration_BVP`, so the same YAML can be passed directly to either executable.
 
 These files provide alternative controller and solver parameter sets, but they are still minimal. If you want reproducible experiments, it is a good idea to version dedicated configs per robot, map source, and solver regime.
 
