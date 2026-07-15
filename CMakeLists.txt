@@ -17,6 +17,7 @@ include_directories(include)
 # find dependencies
 find_package(ament_cmake REQUIRED)
 find_package(Eigen3 REQUIRED)
+find_package(OpenCV REQUIRED COMPONENTS core imgproc imgcodecs highgui)
 find_package(rclcpp REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(nav_msgs REQUIRED)
@@ -43,10 +44,10 @@ ament_target_dependencies(navigation
                           tf2_geometry_msgs)
 
 target_link_libraries(navigation Eigen3::Eigen)
-target_link_libraries(teste Eigen3::Eigen)
+target_link_libraries(teste Eigen3::Eigen ${OpenCV_LIBS})
 
 target_include_directories(navigation PRIVATE ${CMAKE_SOURCE_DIR}/include)
-target_include_directories(teste PRIVATE ${CMAKE_SOURCE_DIR}/include)
+target_include_directories(teste PRIVATE ${CMAKE_SOURCE_DIR}/include ${OpenCV_INCLUDE_DIRS})
 
 install(TARGETS
   navigation

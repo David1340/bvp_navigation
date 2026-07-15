@@ -1,6 +1,20 @@
 import numpy as np
-import matplotlib.pyplot as plt
+import matplotlib
+import warnings
+import os
 
+HEADLESS = not os.environ.get("DISPLAY")
+if HEADLESS:
+    matplotlib.use("Agg")
+else:
+    matplotlib.use("TkAgg")
+
+warnings.filterwarnings(
+    "ignore",
+    message="Unable to import Axes3D.*",
+    category=UserWarning,
+)
+import matplotlib.pyplot as plt
 
 def bilinear_gradient(U, px, py):
     U = np.asarray(U, dtype=float)
@@ -23,8 +37,9 @@ def bilinear_gradient(U, px, py):
         gy = -(U[y + 1, x] - U[y - 1, x]) * 0.5
         norm = np.hypot(gx, gy)
 
-        gx /= norm
-        gy /= norm
+        with np.errstate(divide="ignore", invalid="ignore"):
+            gx /= norm
+            gy /= norm
 
         if not np.isfinite(gx) or not np.isfinite(gy):
             return np.array([0.0, 0.0], dtype=float)
@@ -55,15 +70,21 @@ def bilinear_gradient(U, px, py):
 def calculate_path(start, goal, U, step_size=1.0, max_steps=1000):
     path = [np.asarray(start, dtype=float)]
     current_position = np.asarray(start, dtype=float).copy()
+    goals = np.asarray(goal, dtype=float)
+
+    if goals.ndim == 1:
+        goals = goals[np.newaxis, :]
+    elif goals.ndim != 2 or goals.shape[1] != 2:
+        raise ValueError("goal deve ter formato (2,) ou (N, 2)")
 
     for _ in range(max_steps):
         if current_position[0] < 0 or current_position[0] >= U.shape[1] or current_position[1] < 0 or current_position[1] >= U.shape[0]:
             break  # Sai do grid
 
         gradient = bilinear_gradient(U, current_position[0], current_position[1])
-        if np.linalg.norm(goal - current_position) <= 2e-2:
-            break  # Chegou a um ponto crítico
-
+        distances = np.linalg.norm(goals - current_position, axis=1)
+        if np.any(distances <= 2e-2):
+            break  # Chegou a algum objetivo
         current_position = current_position + step_size * gradient
         path.append(current_position.copy())
 
@@ -71,7 +92,7 @@ def calculate_path(start, goal, U, step_size=1.0, max_steps=1000):
 
 def plot_potential():
     # Lê a matriz
-    U = np.loadtxt("src/bvp_navigation/test/potencial.csv", delimiter=",")
+    U = np.loadtxt("src/bvp_navigation/test/results/potencial.csv", delimiter=",")
 
     # Cria grid de coordenadas
     j = np.arange(U.shape[0])
@@ -87,9 +108,9 @@ def plot_potential():
     ax.set_zlabel("U")
     plt.show()
 
-def plot_potential_field():
+def plot_potential_field(start, goal):
     # Lê a matriz
-    U = np.loadtxt("src/bvp_navigation/test/potencial.csv", delimiter=",")
+    U = np.loadtxt("src/bvp_navigation/test/results/potencial.csv", delimiter=",")
 
     # Cria grid de coordenadas
     j = np.arange(U.shape[0])
@@ -99,9 +120,9 @@ def plot_potential_field():
     # Calcula o gradiente
     dU_dj, dU_di = np.gradient(U)
     norm = np.hypot(dU_dj, dU_di)
-    #safe_norm = np.where(norm > 1e-12, norm, 1.0)
-    dU_dj = -dU_dj / norm
-    dU_di = -dU_di / norm
+    with np.errstate(divide="ignore", invalid="ignore"):
+        dU_dj = -dU_dj / norm
+        dU_di = -dU_di / norm
     # Plot do campo vetorial
     fig, ax = plt.subplots()
     step = 2
@@ -111,13 +132,16 @@ def plot_potential_field():
     ax.set_aspect('equal')  # MATLAB mantém proporção dos eixos
     ax.set_xlabel('i')
     ax.set_ylabel('j')
-
-    path = calculate_path(start=np.array([2.5, 2.7]), goal=np.array([U.shape[1]-1, U.shape[0]-1]), U=U)
+    ax.grid()
+    path = calculate_path(start=start, goal=goal, U=U)
 
     # Plot do caminho
     ax.plot(path[:, 0], path[:, 1], 'r-', linewidth=2)
-
-    plt.show()
+    if HEADLESS:
+        plt.savefig("src/bvp_navigation/test/results/potential_field.png", dpi=150, bbox_inches="tight")
+        plt.close(fig)
+    else:
+        plt.show()
 
 #plot_potential()
-plot_potential_field()
+plot_potential_field(start=np.array([3.0, 3.0]), goal=np.array([[95, 14], [25, 90]]))
