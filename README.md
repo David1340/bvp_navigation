@@ -97,13 +97,13 @@ $$
 The controller computes the desired heading from the negative potential gradient field as:
 
 $$
-	heta_d = \operatorname{atan2}(g_y, g_x)
+θ_d = atan2(g_y, g_x)
 $$
 
 and the heading error as:
 
 $$
-	heta_e = \theta_d - \psi
+θ_e = θ_d - ψ
 $$
 
 For goal-driven navigation, the distance to the goal is:
@@ -127,11 +127,11 @@ $$
 the commanded velocities are:
 
 $$
-v_x = V_{\max} \tanh(k_v d) \exp\left(-(3\theta_e)^4\right)
+v_x = V_{\max} \tanh(k_v d) \exp\left(-(3θ_e)^4\right)
 $$
 
 $$
-\omega_z = W_{\max} \tanh(k_w \theta_e)
+\omega_z = W_{\max} \tanh(k_w θ_e)
 $$
 
 with the current hard-coded gains:
@@ -178,11 +178,11 @@ Controller equations:
 The exploration node uses the same gradient-direction computation:
 
 $$
-	heta_d = \operatorname{atan2}(g_y, g_x)
+θ_d = atan2(g_y, g_x)
 $$
 
 $$
-	heta_e = \theta_d - \psi
+θ_e = θ_d - ψ
 $$
 
 If the interpolated gradient is null, the node publishes:
@@ -194,11 +194,11 @@ $$
 Otherwise, the current implementation commands:
 
 $$
-v_x = V_{\max} \exp\left(-(3\theta_e)^4\right)
+v_x = V_{\max} \exp\left(-(3θ_e)^4\right)
 $$
 
 $$
-\omega_z = W_{\max} \tanh(k_w \theta_e)
+\omega_z = W_{\max} \tanh(k_w θ_e)
 $$
 
 with:
