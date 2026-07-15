@@ -80,6 +80,78 @@ Behavior summary:
 5. Evaluate the bilinear gradient at the robot pose.
 6. Convert gradient direction into linear and angular velocity commands.
 
+Controller equations:
+
+Let the robot pose in the map frame be:
+
+$$
+\mathbf{p} = [x, y, \psi]
+$$
+
+and let the interpolated gradient of the potential at the robot position be:
+
+$$
+\mathbf{g} = [g_x, g_y]
+$$
+
+The controller computes the desired heading from the negative potential gradient field as:
+
+$$
+	heta_d = \operatorname{atan2}(g_y, g_x)
+$$
+
+and the heading error as:
+
+$$
+	heta_e = \theta_d - \psi
+$$
+
+For goal-driven navigation, the distance to the goal is:
+
+$$
+d = \sqrt{(x - x_g)^2 + (y - y_g)^2}
+$$
+
+If the gradient is null, the node publishes:
+
+$$
+v_x = 0, \quad \omega_z = 0
+$$
+
+If the robot is still farther than the stopping threshold:
+
+$$
+d > 1.1\,\text{resolution}
+$$
+
+the commanded velocities are:
+
+$$
+v_x = V_{\max} \tanh(k_v d) \exp\left(-(3\theta_e)^4\right)
+$$
+
+$$
+\omega_z = W_{\max} \tanh(k_w \theta_e)
+$$
+
+with the current hard-coded gains:
+
+$$
+k_v = 2, \quad k_w = 1
+$$
+
+Otherwise, when the robot is close enough to the goal, the node stops:
+
+$$
+v_x = 0, \quad \omega_z = 0
+$$
+
+The remaining twist components are always set to zero:
+
+$$
+v_y = v_z = \omega_x = \omega_y = 0
+$$
+
 ### `exploration`
 
 The exploration node subscribes to:
@@ -100,6 +172,48 @@ Behavior summary:
 4. Command the robot along the interpolated negative gradient.
 
 This node is intended as an exploration primitive, not a complete exploration stack with task allocation, recovery behaviors, or map coverage bookkeeping.
+
+Controller equations:
+
+The exploration node uses the same gradient-direction computation:
+
+$$
+	heta_d = \operatorname{atan2}(g_y, g_x)
+$$
+
+$$
+	heta_e = \theta_d - \psi
+$$
+
+If the interpolated gradient is null, the node publishes:
+
+$$
+v_x = 0, \quad \omega_z = 0
+$$
+
+Otherwise, the current implementation commands:
+
+$$
+v_x = V_{\max} \exp\left(-(3\theta_e)^4\right)
+$$
+
+$$
+\omega_z = W_{\max} \tanh(k_w \theta_e)
+$$
+
+with:
+
+$$
+k_w = 1
+$$
+
+Unlike the goal-driven controller, this exploration controller does not currently scale the linear speed by distance to a specific target point. It only reduces forward speed as angular misalignment grows.
+
+The remaining twist components are always set to zero:
+
+$$
+v_y = v_z = \omega_x = \omega_y = 0
+$$
 
 ### `teste`
 
