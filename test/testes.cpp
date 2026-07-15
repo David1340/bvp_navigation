@@ -84,9 +84,10 @@ int main() {
 
         const std::string map_path = "src/bvp_navigation/test/maps/map1.bmp";
         Eigen::MatrixXi map = load_map_from_image(map_path);
+        map.block(0, 25, map.rows(),1) = Eigen::MatrixXi::Zero(map.rows(),1);
         std::vector<std::pair<int, int>> Pdes;
-        //Pdes.emplace_back(95, 14);
-        Pdes.emplace_back(25, 90);
+        Pdes.emplace_back(95, 14);
+        //Pdes.emplace_back(25, 90);
         
 
         const double pi = std::acos(-1.0);

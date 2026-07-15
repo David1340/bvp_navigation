@@ -270,7 +270,13 @@ class NavigationNode : public rclcpp::Node
                     double px = (pose_[0] - originMap_BPV_[0])/resolution_;
                     double py = (pose_[1] - originMap_BPV_[1])/resolution_;
                     std::vector<double> grad = bilinearGradient(U,px,py);
-                    
+                    if(grad[0] == 0 && grad[1] == 0){
+                        RCLCPP_WARN(this->get_logger(), "Gradiente nulo, o destino não é alcançável a partir da posição atual.");
+                        msg_cmd_vel.linear.x = 0.0;
+                        msg_cmd_vel.angular.z = 0.0;
+                        cmd_vel_pub_->publish(msg_cmd_vel);
+                        return;
+                    }
                     double theta_d = std::atan2(grad[1],grad[0]);
                     double theta_e = theta_d - pose_[2];
                     double d = std::sqrt(std::pow(pose_[0] - goal_[0],2) + std::pow(pose_[1] - goal_[1],2));

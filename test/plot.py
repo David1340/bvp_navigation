@@ -82,6 +82,9 @@ def calculate_path(start, goal, U, step_size=1.0, max_steps=1000):
             break  # Sai do grid
 
         gradient = bilinear_gradient(U, current_position[0], current_position[1])
+        if(gradient[0] == 0 and gradient[1] == 0):
+            print("Gradiente nulo, o destino não é alcançável a partir da posição atual.")
+            break  # Não há gradiente, provavelmente chegou a um mínimo local
         distances = np.linalg.norm(goals - current_position, axis=1)
         if np.any(distances <= 2e-2):
             break  # Chegou a algum objetivo
@@ -123,6 +126,7 @@ def plot_potential_field(start, goal):
     with np.errstate(divide="ignore", invalid="ignore"):
         dU_dj = -dU_dj / norm
         dU_di = -dU_di / norm
+
     # Plot do campo vetorial
     fig, ax = plt.subplots()
     step = 2
