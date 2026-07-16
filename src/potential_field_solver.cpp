@@ -2,6 +2,44 @@
 #include <bvp_navigation/utils.hpp>
 #include <iostream>
 
+
+Eigen::MatrixXd BVP_GS(Eigen::MatrixXi& map, Eigen::MatrixXd& U, std::vector<std::pair<int,int>> Pdes, 
+    double k_, const double ep, const double theta, int max_iter, double tol){
+    double vx = std::cos(theta);
+    double vy = std::sin(theta); 
+    Eigen::MatrixXd Pdes_mask = Eigen::MatrixXd::Zero(map.rows(), map.cols());
+    for(const auto& p : Pdes){
+        Pdes_mask(p.second, p.first) = 1;
+        U(p.second,p.first) = -1;
+    }
+
+    for(int j = 1; j < map.rows() - 1; j ++){
+        for(int i = 1; i < map.cols() - 1; i ++){
+            if((map(j,i) == 0) && Pdes_mask(j,i) == 0){
+                U(j,i) = 0.0;
+            }
+        }
+    }
+
+    Eigen::MatrixXd U_prev = U;
+    int cont;
+    for(cont = 0; cont < max_iter; cont ++){
+        for(int j = 1; j < map.rows() - 1; j ++){
+            for(int i = 1; i < map.cols() - 1; i ++){
+                if((map(j,i) == 1) && Pdes_mask(j,i) == 0){
+                    U(j,i) = k_*((0.25 + vy*ep/8)*U(j+1,i) + (0.25 - vy*ep/8)*U(j-1,i) + (0.25 + vx*ep/8)*U(j,i+1) + (0.25 - vx*ep/8)*U(j,i-1));
+                }
+            }
+        }
+        if((U - U_prev).norm() /U_prev.norm() < tol){
+            break;
+        }
+        U_prev = U;
+    }
+    std::cout << "Converged in " << cont << " iterations." << std::endl;
+    return U;
+}
+
 Eigen::MatrixXd BVP(Eigen::MatrixXi& map, std::vector<std::pair<int,int>> Pdes, 
     double k_, const double ep, const double theta){
     Eigen::MatrixXd k = Eigen::MatrixXd::Ones(map.rows(), map.cols()) * k_;

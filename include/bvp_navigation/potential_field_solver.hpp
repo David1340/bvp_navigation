@@ -6,6 +6,9 @@
 #include <vector>
 #include <utility>
 
+Eigen::MatrixXd BVP_GS(Eigen::MatrixXi& map, Eigen::MatrixXd& U, std::vector<std::pair<int,int>> Pdes, 
+    double k_, const double ep, const double theta, int max_iter, double tol);
+
 Eigen::MatrixXd BVP(Eigen::MatrixXi& map, std::vector<std::pair<int,int>> Pdes, 
     double k_, const double ep, const double theta);
 Eigen::MatrixXd BVP(Eigen::MatrixXi& map, std::vector<std::pair<int,int>> Pdes, 

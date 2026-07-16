@@ -84,16 +84,22 @@ int main() {
 
         const std::string map_path = "src/bvp_navigation/test/maps/map1.bmp";
         Eigen::MatrixXi map = load_map_from_image(map_path);
-        map.block(0, 25, map.rows(),1) = Eigen::MatrixXi::Zero(map.rows(),1);
+        //map.block(0, 25, map.rows(),1) = Eigen::MatrixXi::Zero(map.rows(),1);
         std::vector<std::pair<int, int>> Pdes;
         Pdes.emplace_back(95, 14);
-        //Pdes.emplace_back(25, 90);
+        Pdes.emplace_back(25, 90);
         
 
         const double pi = std::acos(-1.0);
-        //Eigen::MatrixXd U = BVP(map, Pdes, 0.8649, 0.0, 0*pi);
-        //Eigen::MatrixXd U = BVP(map, Pdes, 0.8649, 0.5, -pi/2.0);
-        Eigen::MatrixXd U = BVP(map, Pdes, 1.0, 0.0, 0.0*pi);
+
+        Eigen::MatrixXd U = Eigen::MatrixXd::Zero(map.rows(), map.cols());
+        const auto t0 = std::chrono::high_resolution_clock::now();
+        U = BVP(map, Pdes, 0.8649, 0.5, -pi/2);
+        //U = BVP_GS(map, U, Pdes, 0.8649, 0.5, -pi/2, 5000, 1e-30);
+        const auto t1 = std::chrono::high_resolution_clock::now();
+        const auto elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(t1 - t0).count();
+        std::cout << "Tempo BVP: " << elapsed_ms << " ms" << std::endl;
+        
 
         std::filesystem::create_directories("src/bvp_navigation/test/results");
 
