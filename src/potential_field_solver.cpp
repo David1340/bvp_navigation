@@ -240,6 +240,6 @@ std::vector<double> bilinearGradient(
         a2 * b1 * gy21 +
         a1 * b2 * gy12 +
         a2 * b2 * gy22;
-
+    normalize2D(gx, gy);
     return {gx, gy};
 }

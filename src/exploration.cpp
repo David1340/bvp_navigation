@@ -242,6 +242,7 @@ class ExplorationNode : public rclcpp::Node
 
                     if(grad[0] == 0.0 && grad[1] == 0.0){
                         RCLCPP_WARN(this->get_logger(), "Gradiente nulo, não há pontos desconhecidos alcançáveis a partir da posição atual.");
+                        new_map_ = true;
                         msg_cmd_vel.linear.x = 0.0;
                         msg_cmd_vel.angular.z = 0.0;
                         cmd_vel_pub_->publish(msg_cmd_vel);
