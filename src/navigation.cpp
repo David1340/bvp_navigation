@@ -39,6 +39,11 @@ class NavigationNode : public rclcpp::Node
             gs_max_time_s_ = this->declare_parameter("gs_max_time_s", 0.18);
             gs_iter_chunk_ = this->declare_parameter("gs_iter_chunk", 200);
             gs_tol_ = this->declare_parameter("gs_tol", 1e-30);
+            if(gs_max_time_s_ > 0.18){
+                gs_max_time_s_ = 0.18;
+                RCLCPP_WARN(this->get_logger(), "gs_max_time_s is too high, setting to 0.18");
+
+            }
             RCLCPP_INFO(this->get_logger(), "Parameters:\n"
                                             "linear_max_velocity = %.4f,\n"
                                             "angular_max_velocity = %.4f,\n" 
