@@ -35,14 +35,23 @@ class NavigationNode : public rclcpp::Node
             time_scan_expiration_ = this->declare_parameter("time_scan_expiration", 5.0);
             theta_ = this->declare_parameter("theta", 0.0);
             ep_ = this->declare_parameter("ep", 0.0);
+            solver_type_ = this->declare_parameter("solver_type", "One-shot");
+            gs_max_time_s_ = this->declare_parameter("gs_max_time_s", 0.18);
+            gs_iter_chunk_ = this->declare_parameter("gs_iter_chunk", 200);
+            gs_tol_ = this->declare_parameter("gs_tol", 1e-30);
             RCLCPP_INFO(this->get_logger(), "Parameters:\n"
                                             "linear_max_velocity = %.4f,\n"
                                             "angular_max_velocity = %.4f,\n" 
                                             "constant_k = %.4f.\n" 
                                             "time_scan_expiration = %.4f.\n"
                                             "theta = %.4f.\n"
-                                            "ep = %.4f.\n",
-                                            Vmax_, Wmax_, k_, time_scan_expiration_, theta_, ep_);
+                                            "ep = %.4f.\n"
+                                            "solver_type = %s.\n"
+                                            "gs_max_time_s = %.4f.\n"
+                                            "gs_iter_chunk = %d.\n"
+                                            "gs_tol = %.3e.\n",
+                                            Vmax_, Wmax_, k_, time_scan_expiration_, theta_, ep_,
+                                            solver_type_.c_str(), gs_max_time_s_, gs_iter_chunk_, gs_tol_);
             std::this_thread::sleep_for(std::chrono::seconds(3));
 
             tf_buffer_ = std::make_shared<tf2_ros::Buffer>(this->get_clock());
@@ -152,6 +161,7 @@ class NavigationNode : public rclcpp::Node
         void goalCallback(const geometry_msgs::msg::PoseStamped::SharedPtr msg)
         {   
             goal_.clear();
+            U = Eigen::MatrixXd();
             goal_.push_back(msg->pose.position.x);
             goal_.push_back(msg->pose.position.y);
             new_goal_ = true;
@@ -204,19 +214,20 @@ class NavigationNode : public rclcpp::Node
             Pdes.clear();
             Pdes.emplace_back(x, y);
             const double now = this->now().seconds();
-            if(new_map_ || new_goal_){
+            if(new_map_ || new_goal_ || !U_converged_){
                 // Calcular expansao necessaria
                 Eigen::Index pad_left   = std::max<Eigen::Index>(0, -Pdes[0].first);
                 Eigen::Index pad_right  = std::max<Eigen::Index>(0, Pdes[0].first - (map_SLAM_.cols() - 1));
                 Eigen::Index pad_bottom = std::max<Eigen::Index>(0, -Pdes[0].second);
                 Eigen::Index pad_top    = std::max<Eigen::Index>(0, Pdes[0].second - (map_SLAM_.rows() - 1));
+
                 map_BVP_ = Eigen::MatrixXi::Ones(
                     map_SLAM_.rows() + pad_top + pad_bottom,
                     map_SLAM_.cols() + pad_left + pad_right
                 );
 
                 map_BVP_.block(pad_top, pad_left, map_SLAM_.rows(),map_SLAM_.cols()) = map_SLAM_;
-    
+
                 originMap_BPV_ = std::vector<double>{originMap_[0] -pad_left*resolution_, originMap_[1] -pad_bottom*resolution_};
                 x = static_cast<int>(std::floor((goal_[0] - originMap_BPV_[0])/resolution_));
                 y = static_cast<int>(std::floor((goal_[1] - originMap_BPV_[1])/resolution_));
@@ -239,8 +250,40 @@ class NavigationNode : public rclcpp::Node
                         }
                     }
                 }
+                
+                if(solver_type_ == "One-shot"){
+                    U = BVP(map_BVP_, Pdes, k_, ep_, theta_);
+                    U_converged_ = true;
+                }else if(solver_type_ == "Gauss-Seidel"){
+                    Eigen::MatrixXd U_aux = Eigen::MatrixXd::Zero(
+                        map_BVP_.rows(),
+                        map_BVP_.cols()
+                    );
+                    if (U.size() > 0) {
+                        const Eigen::Index copy_rows = std::min<Eigen::Index>(U.rows(), map_BVP_.rows() - pad_top);
+                        const Eigen::Index copy_cols = std::min<Eigen::Index>(U.cols(), map_BVP_.cols() - pad_left);
+                        U_aux.block(pad_top, pad_left, copy_rows, copy_cols) = U.block(0, 0, copy_rows, copy_cols);
+                    }
+                    U = U_aux;
 
-                U = BVP(map_BVP_, Pdes, k_, ep_, theta_);
+                    const auto start = std::chrono::steady_clock::now();
+                    U_converged_ = false;
+                    while (!U_converged_) {
+                        U_converged_ = BVP_GS(map_BVP_, U, Pdes, k_, ep_, theta_, gs_iter_chunk_, gs_tol_);
+                        const auto now_tp = std::chrono::steady_clock::now();
+                        const double elapsed_s = std::chrono::duration<double>(now_tp - start).count();
+                        if (elapsed_s >= gs_max_time_s_) {
+                            break;
+                        }
+                    }
+
+                    if (!U_converged_) {
+                        RCLCPP_DEBUG(this->get_logger(),
+                            "Gauss-Seidel não convergiu no orçamento de tempo (%.4f s). Continuará no próximo ciclo.",
+                            gs_max_time_s_);
+                    }
+                }
+
                 new_map_ = false;
                 new_goal_ = false;
 
@@ -343,6 +386,11 @@ class NavigationNode : public rclcpp::Node
         double Wmax_;
         double trust_range_ = 100.0;
         std::string map_frame_;
+        std::string solver_type_;
+        double gs_max_time_s_;
+        int gs_iter_chunk_;
+        double gs_tol_;
+        bool U_converged_ = true;
         
 };
 

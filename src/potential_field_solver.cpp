@@ -3,7 +3,7 @@
 #include <iostream>
 
 
-Eigen::MatrixXd BVP_GS(Eigen::MatrixXi& map, Eigen::MatrixXd& U, std::vector<std::pair<int,int>> Pdes, 
+bool BVP_GS(Eigen::MatrixXi& map, Eigen::MatrixXd& U, std::vector<std::pair<int,int>> Pdes, 
     double k_, const double ep, const double theta, int max_iter, double tol){
     double vx = std::cos(theta);
     double vy = std::sin(theta); 
@@ -36,8 +36,9 @@ Eigen::MatrixXd BVP_GS(Eigen::MatrixXi& map, Eigen::MatrixXd& U, std::vector<std
         }
         U_prev = U;
     }
-    std::cout << "Converged in " << cont << " iterations." << std::endl;
-    return U;
+    //std::cout << "Converged in " << cont << " iterations." << std::endl;
+    bool converged = (cont < max_iter);
+    return converged;
 }
 
 Eigen::MatrixXd BVP(Eigen::MatrixXi& map, std::vector<std::pair<int,int>> Pdes, 
