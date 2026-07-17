@@ -25,6 +25,7 @@ The package is structured for use with ROS 2 maps and TF, and augments the stati
 ## Features
 
 - BVP-based potential field solver implemented in C++ with Eigen sparse linear algebra.
+- Runtime solver selection in `navigation` (`One-shot` direct solve or iterative `Gauss-Seidel`).
 - Bilinear interpolation of the field gradient for smoother motion between grid cells.
 - Dynamic obstacle insertion from LaserScan data with configurable expiration time.
 - Goal-based navigation through the `navigation` executable.
@@ -344,6 +345,26 @@ The package currently exposes the following runtime parameters in both motion no
 - `time_scan_expiration`: lifetime, in seconds, of scan-derived obstacles.
 - `theta`: preferred directional bias angle for anisotropic formulations.
 - `ep`: anisotropy strength.
+
+The `navigation` node also supports runtime solver selection:
+
+- `solver_type`: selects the field solver strategy.
+
+Supported values:
+
+- `One-shot`: solves the field in a direct one-shot sparse system solve.
+- `Gauss-Seidel`: uses iterative updates and can reuse the previous field as initialization.
+
+When `solver_type` is `Gauss-Seidel`, these parameters are available:
+
+- `gs_max_time_s`: maximum time budget (seconds) spent per potential-field update cycle.
+- `gs_iter_chunk`: number of Gauss-Seidel iterations per internal call chunk.
+- `gs_tol`: convergence tolerance used in each chunk call.
+
+Practical behavior for `Gauss-Seidel`:
+
+- The node keeps calling the solver in chunks until convergence or until `gs_max_time_s` is reached.
+- If convergence is not reached in the current cycle, it continues in the next cycle using the last `U` state.
 
 The current config files are:
 
