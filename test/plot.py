@@ -129,7 +129,7 @@ def plot_potential_field(start, goal):
 
     # Plot do campo vetorial
     fig, ax = plt.subplots()
-    step = 2
+    step = 1
     ax.quiver(I[::step, ::step], J[::step, ::step], dU_di[::step, ::step], dU_dj[::step, ::step],
             angles='xy', scale_units='xy', scale=0.5,
             color='b', width=0.002)

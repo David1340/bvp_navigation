@@ -38,6 +38,10 @@ add_executable(teste
               test/testes.cpp
               src/potential_field_solver.cpp)
 
+add_executable(teste2
+              test/testes2.cpp
+              src/potential_field_solver.cpp)
+
 ament_target_dependencies(navigation  
                           rclcpp 
                           geometry_msgs 
@@ -59,15 +63,18 @@ ament_target_dependencies(exploration
 target_link_libraries(navigation Eigen3::Eigen)
 target_link_libraries(exploration Eigen3::Eigen)
 target_link_libraries(teste Eigen3::Eigen ${OpenCV_LIBS})
+target_link_libraries(teste2 Eigen3::Eigen ${OpenCV_LIBS})
 
 target_include_directories(navigation PRIVATE ${CMAKE_SOURCE_DIR}/include)
 target_include_directories(exploration PRIVATE ${CMAKE_SOURCE_DIR}/include)
 target_include_directories(teste PRIVATE ${CMAKE_SOURCE_DIR}/include ${OpenCV_INCLUDE_DIRS})
+target_include_directories(teste2 PRIVATE ${CMAKE_SOURCE_DIR}/include ${OpenCV_INCLUDE_DIRS})
 
 install(TARGETS
   navigation
   exploration
   teste
+  teste2
   DESTINATION lib/${PROJECT_NAME})
 
 install(DIRECTORY include/
