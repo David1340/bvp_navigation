@@ -90,7 +90,7 @@ class ExplorationNode : public rclcpp::Node
             if(map_SCAN_.size() == 0){
                 map_SCAN_ = Eigen::MatrixXi::Ones(map_SLAM_.rows(), map_SLAM_.cols());
                 originScan_ = originMap_;
-                last_seen_SCAN_ = Eigen::MatrixXi::Zero(map_SLAM_.rows(), map_SLAM_.cols());
+                last_seen_SCAN_ = Eigen::MatrixXd::Zero(map_SLAM_.rows(), map_SLAM_.cols());
             }
             for (size_t k = 0; k < msg->ranges.size(); ++k) {
                 const double r = msg->ranges[k];
@@ -123,7 +123,7 @@ class ExplorationNode : public rclcpp::Node
                     map_SCAN_.rows() + pad_top + pad_bottom,
                     map_SCAN_.cols() + pad_left + pad_right
                 );
-                Eigen::MatrixXi last_seen_aux = Eigen::MatrixXi::Zero(
+                Eigen::MatrixXd last_seen_aux = Eigen::MatrixXd::Zero(
                     last_seen_SCAN_.rows() + pad_top + pad_bottom,
                     last_seen_SCAN_.cols() + pad_left + pad_right
                 );
@@ -295,7 +295,7 @@ class ExplorationNode : public rclcpp::Node
     Eigen::MatrixXi map_SLAM_;
     Eigen::MatrixXi map_SCAN_;
     Eigen::MatrixXi map_BVP_;
-    Eigen::MatrixXi last_seen_SCAN_;
+    Eigen::MatrixXd last_seen_SCAN_;
     Eigen::MatrixXi old_map_;
     bool new_map_ = false;
     bool new_goal_ = false;
