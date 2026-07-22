@@ -4,6 +4,7 @@ navigation_BVP:
     angular_max_velocity: 3.7655
     constant_k: 0.7
     time_scan_expiration: 5.0
+    trust_range: 3.0
     solver_type: "One-shot" #Gauss-Seidel or One-shot
     # Additional parameters for Gauss-Seidel solver
     gs_max_time_s: 0.18
@@ -16,6 +17,7 @@ exploration_BVP:
     angular_max_velocity: 3.7655
     constant_k: 0.7
     time_scan_expiration: 5.0
+    trust_range: 3.0
     solver_type: "Gauss-Seidel" #Gauss-Seidel or One-shot
     # Additional parameters for Gauss-Seidel solver
     gs_max_time_s: 0.18

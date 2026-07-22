@@ -35,6 +35,7 @@ class ExplorationNode : public rclcpp::Node
             Wmax_ = this->declare_parameter("angular_max_velocity", 3.7655);
             k_ = this->declare_parameter("constant_k", 1.0);
             time_scan_expiration_ = this->declare_parameter("time_scan_expiration", 5.0);
+            trust_range_ = this->declare_parameter("trust_range", 3.0);
             theta_ = this->declare_parameter("theta", 0.0);
             ep_ = this->declare_parameter("ep", 0.0);
             solver_type_ = this->declare_parameter("solver_type", "One-shot");
@@ -51,13 +52,14 @@ class ExplorationNode : public rclcpp::Node
                                             "angular_max_velocity = %.4f,\n" 
                                             "constant_k = %.4f.\n" 
                                             "time_scan_expiration = %.4f.\n"
+                                            "trust_range = %.4f.\n"
                                             "theta = %.4f.\n"
                                             "ep = %.4f.\n"
                                             "solver_type = %s.\n"
                                             "gs_max_time_s = %.4f.\n"
                                             "gs_iter_chunk = %d.\n"
                                             "gs_tol = %.3e.\n",
-                                            Vmax_, Wmax_, k_, time_scan_expiration_, theta_, ep_,
+                                            Vmax_, Wmax_, k_, time_scan_expiration_, trust_range_, theta_, ep_,
                                             solver_type_.c_str(), gs_max_time_s_, gs_iter_chunk_, gs_tol_);
             std::this_thread::sleep_for(std::chrono::seconds(3));
 
@@ -460,7 +462,7 @@ class ExplorationNode : public rclcpp::Node
     int gs_iter_chunk_;
     double gs_tol_;
     bool U_converged_ = true;
-    double trust_range_ = 100.0;
+    double trust_range_;
     std::vector<std::pair<int,int>> Pdes_;
     std::vector<double> pose_;
 };
