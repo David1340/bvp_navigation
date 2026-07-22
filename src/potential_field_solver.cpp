@@ -67,7 +67,7 @@ Eigen::MatrixXd BVP(Eigen::MatrixXi& map, std::vector<std::pair<int,int>> Pdes,
     for(size_t cont = 0; cont < Pdes.size(); cont ++){
         Pdes[cont].first += 1;
         Pdes[cont].second += 1;
-        map_bordered(Pdes[cont].second,Pdes[cont].first) = 1;
+        //map_bordered(Pdes[cont].second,Pdes[cont].first) = 1;
     }
     
     //Construcao de JA,IA,VA,JB,IB,VB
@@ -143,10 +143,12 @@ Eigen::MatrixXd BVP(Eigen::MatrixXi& map, std::vector<std::pair<int,int>> Pdes,
     std::vector<int> indices_desejados;
     for(size_t cont = 0; cont < Pdes.size(); cont ++){
         int idc_desejado = map_indices(Pdes[cont].second,Pdes[cont].first);
-        A.row(idc_desejado) *= 0.0;
-       
-        B.row(idc_desejado) *= 0.0;
-        b[idc_desejado] = -1.0;
+        if(map_bordered(Pdes[cont].second,Pdes[cont].first) == 1){
+            A.row(idc_desejado) *= 0.0;
+            B.row(idc_desejado) *= 0.0;
+            b[idc_desejado] = -1.0;
+        }
+        
     }
 
     A.prune(0.0);  // limpa os zeros da estrutura
