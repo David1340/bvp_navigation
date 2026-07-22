@@ -16,3 +16,8 @@ exploration_BVP:
     angular_max_velocity: 3.7655
     constant_k: 0.7
     time_scan_expiration: 5.0
+    solver_type: "Gauss-Seidel" #Gauss-Seidel or One-shot
+    # Additional parameters for Gauss-Seidel solver
+    gs_max_time_s: 0.18
+    gs_iter_chunk: 10
+    gs_tol: 1e-30
