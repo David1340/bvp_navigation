@@ -9,8 +9,11 @@ bool BVP_GS(Eigen::MatrixXi& map, Eigen::MatrixXd& U, std::vector<std::pair<int,
     double vy = std::sin(theta); 
     Eigen::MatrixXd Pdes_mask = Eigen::MatrixXd::Zero(map.rows(), map.cols());
     for(const auto& p : Pdes){
-        Pdes_mask(p.second, p.first) = 1;
-        U(p.second,p.first) = -1;
+        if(map(p.second,p.first) == 1){
+           Pdes_mask(p.second, p.first) = 1;
+            U(p.second,p.first) = -1; 
+        }
+        
     }
 
     for(int j = 1; j < map.rows() - 1; j ++){
