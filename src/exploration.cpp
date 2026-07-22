@@ -65,6 +65,7 @@ class ExplorationNode : public rclcpp::Node
 
         }
 
+    private:
         void scanCallback(const sensor_msgs::msg::LaserScan::SharedPtr msg)
         {
             if (map_SLAM_.size() == 0 || originMap_.empty()) {
@@ -270,9 +271,7 @@ class ExplorationNode : public rclcpp::Node
             }
 
         }
-
-    private:
-        int x = 0;
+        
     size_t count_;  
     //ROS2 parameters
     double k_;
