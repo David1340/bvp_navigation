@@ -241,12 +241,12 @@ class ExplorationNode : public rclcpp::Node
                     }
                 }
             }
-            
+            new_map_ = true;
             if (map_SLAM_.rows() != old_map_.rows() ||
                 map_SLAM_.cols() != old_map_.cols() ||
                 !map_SLAM_.cwiseEqual(old_map_).all())
             {
-                new_map_ = true;
+                //new_map_ = true;
                 old_map_ = map_SLAM_;
                 RCLCPP_INFO(this->get_logger(), "Mapa atualizou %d x %d",height,width);
             }     
@@ -266,10 +266,8 @@ class ExplorationNode : public rclcpp::Node
 
             {
                 std::lock_guard<std::mutex> lock(map_mutex_);
-                if (map_SLAM_.size() == 0 || map_SCAN_.size() == 0 || last_seen_SCAN_.size() == 0) {
+                if (map_SLAM_.size() == 0 ) {
                     RCLCPP_WARN(this->get_logger(), "Mapa está vazio: %s", map_SLAM_.size() == 0 ? "true" : "false");
-                    RCLCPP_WARN(this->get_logger(), "Não há scan disponível: %s", map_SCAN_.size() == 0 ? "true" : "false");
-                    return;
                 }
 
                 should_recompute = (new_map_ || !U_converged_);
@@ -361,7 +359,7 @@ class ExplorationNode : public rclcpp::Node
                     "map",
                     "base_link",
                     tf2::TimePointZero);
-
+                
                 double x = tf.transform.translation.x;
                 double y = tf.transform.translation.y;
 
@@ -400,6 +398,7 @@ class ExplorationNode : public rclcpp::Node
 
                     double theta_d = std::atan2(grad[1],grad[0]);
                     double theta_e = theta_d - pose_[2];
+                    theta_e = tf2NormalizeAngle(theta_e);
 
                     msg_cmd_vel.linear.x = Vmax_*std::exp(-std::pow(3 * theta_e, 4));
                     msg_cmd_vel.angular.z = Wmax_*tanh(kw*theta_e);
