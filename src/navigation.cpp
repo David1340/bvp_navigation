@@ -23,6 +23,8 @@
 #include <tf2/LinearMath/Transform.h>
 #include <tf2/LinearMath/Vector3.h>
 
+const double PI = 3.14159265359;
+
 using namespace std::chrono_literals;
 
 class NavigationNode : public rclcpp::Node
@@ -284,10 +286,9 @@ class NavigationNode : public rclcpp::Node
 
             {
                 std::lock_guard<std::mutex> lock(map_mutex_);
-                if (map_SLAM_.size() == 0 || goal_.empty() || map_SCAN_.size() == 0 || last_seen_SCAN_.size() == 0) {
+                if (map_SLAM_.size() == 0 || goal_.empty()) {
                     RCLCPP_WARN(this->get_logger(), "Mapa está vazio: %s", map_SLAM_.size() == 0 ? "true" : "false");
                     RCLCPP_WARN(this->get_logger(), "Não há destinos selecionados: %s", goal_.empty() ? "true" : "false");
-                    RCLCPP_WARN(this->get_logger(), "Não há scan disponível: %s", map_SCAN_.size() == 0 ? "true" : "false");
                     return;
                 }
 
@@ -442,6 +443,7 @@ class NavigationNode : public rclcpp::Node
                     }
                     double theta_d = std::atan2(grad[1],grad[0]);
                     double theta_e = theta_d - pose_[2];
+                    theta_e = tf2NormalizeAngle(theta_e);
                     double d = std::sqrt(std::pow(pose_[0] - goal_local[0],2) + std::pow(pose_[1] - goal_local[1],2));
                     if(d > 1.5 * resolution_local){
                         msg_cmd_vel.linear.x = Vmax_*std::tanh(kv*d)*std::exp(-std::pow(3 * theta_e, 4));

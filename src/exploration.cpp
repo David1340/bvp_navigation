@@ -316,28 +316,34 @@ class ExplorationNode : public rclcpp::Node
                     map_bvp_local.rows(),
                     map_bvp_local.cols()
                 );
-                if (U_previous.size() > 0 && !new_map_ ) {
+                if (U_previous.size() > 0) {
                     const Eigen::Index copy_rows = std::min<Eigen::Index>(U_previous.rows(), map_bvp_local.rows());
                     const Eigen::Index copy_cols = std::min<Eigen::Index>(U_previous.cols(), map_bvp_local.cols());
                     U_local.block(0, 0, copy_rows, copy_cols) = U_previous.block(0, 0, copy_rows, copy_cols);
                 }
 
                 const auto start = std::chrono::steady_clock::now();
+                double elapsed_s;
                 converged_local = false;
                 while (!converged_local) {
                     converged_local = BVP_GS(map_bvp_local, U_local, pdes_local, k_, ep_, theta_, gs_iter_chunk_, gs_tol_);
                     const auto now_tp = std::chrono::steady_clock::now();
-                    const double elapsed_s = std::chrono::duration<double>(now_tp - start).count();
+                    elapsed_s = std::chrono::duration<double>(now_tp - start).count();
+                    
                     if (elapsed_s >= gs_max_time_s_) {
                         break;
                     }
                 }
 
                 if (!converged_local) {
-                    RCLCPP_DEBUG(this->get_logger(),
+                    RCLCPP_INFO(this->get_logger(),
                         "Gauss-Seidel não convergiu no orçamento de tempo (%.4f s). Continuará no próximo ciclo.",
                         gs_max_time_s_);
+                }else{
+                    RCLCPP_INFO(this->get_logger(),
+                        "Convergiu em (%f s)",elapsed_s);
                 }
+
             }
 
             {
