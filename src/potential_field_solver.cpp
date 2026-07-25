@@ -8,6 +8,7 @@ bool BVP_GS(Eigen::MatrixXi& map, Eigen::MatrixXd& U, std::vector<std::pair<int,
     double vx = std::cos(theta);
     double vy = std::sin(theta); 
     Eigen::MatrixXd Pdes_mask = Eigen::MatrixXd::Zero(map.rows(), map.cols());
+    
     for(const auto& p : Pdes){
         if(map(p.second,p.first) == 1){
            Pdes_mask(p.second, p.first) = 1;
@@ -16,28 +17,96 @@ bool BVP_GS(Eigen::MatrixXi& map, Eigen::MatrixXd& U, std::vector<std::pair<int,
         
     }
 
-    for(int j = 1; j < map.rows() - 1; j ++){
-        for(int i = 1; i < map.cols() - 1; i ++){
-            if((map(j,i) == 0) && Pdes_mask(j,i) == 0){
+    for(int j = 0; j < map.rows(); j ++){
+        for(int i = 0; i < map.cols(); i ++){
+            if(map(j,i) == 0){
                 U(j,i) = 0.0;
+            }else if(i > 0 && i < map.cols() - 1 && j > 0 && j < map.rows() - 1){
+                int Nc = count_zero_neighbors(map,j,i);
+                if(Nc == 1 || Nc == 3){
+                    U(j,i) = 0;
+                }
             }
         }
     }
 
-    Eigen::MatrixXd U_prev = U;
-    int cont;
-    for(cont = 0; cont < max_iter; cont ++){
-        for(int j = 1; j < map.rows() - 1; j ++){
-            for(int i = 1; i < map.cols() - 1; i ++){
-                if((map(j,i) == 1) && Pdes_mask(j,i) == 0){
-                    U(j,i) = k_*((0.25 + vy*ep/8)*U(j+1,i) + (0.25 - vy*ep/8)*U(j-1,i) + (0.25 + vx*ep/8)*U(j,i+1) + (0.25 - vx*ep/8)*U(j,i-1));
+    struct UpdateCell {
+        int j;
+        int i;
+        int mode;
+    };
+
+    // mode: 0 -> standard update, 1 -> horizontal (left/right), 2 -> vertical (up/down)
+    std::vector<UpdateCell> update_cells;
+    update_cells.reserve(static_cast<size_t>(map.rows() * map.cols() / 2)); //chute
+
+    for(int j = 1; j < map.rows() - 1; j ++){
+        for(int i = 1; i < map.cols() - 1; i ++){
+            if(map(j,i) == 0 || Pdes_mask(j,i) == 1){
+                continue;
+            }
+
+            int Nc = count_zero_neighbors(map,j,i);
+            if(Nc == 0){
+                update_cells.push_back({j, i, 0});
+            }else if(Nc == 1){
+                bool use_standard = false;
+
+                if((j < map.rows() - 2) && (j > 2)){
+                    if((map(j+2,i) == 0 && map(j-1,i) == 0) ||
+                       (map(j-2,i) == 0 && map(j+1,i) == 0)){
+                        use_standard = true;
+                    }
+                }
+
+                if((i < map.cols() - 2) && (i > 2)){
+                    if((map(j,i+2) == 0 && map(j,i-1) == 0) ||
+                       (map(j,i-2) == 0 && map(j,i+1) == 0)){
+                        use_standard = true;
+                    }
+                }
+
+                if(use_standard){
+                    update_cells.push_back({j, i, 0});
+                }
+            }else if(Nc == 2){
+                if(map(j-1,i) == 0 && map(j+1,i) == 0){
+                    update_cells.push_back({j, i, 1});
+                }else if(map(j,i-1) == 0 && map(j,i+1) == 0){
+                    update_cells.push_back({j, i, 2});
                 }
             }
         }
-        if((U - U_prev).norm() /U_prev.norm() < tol){
+    }
+
+    int cont;
+    for(cont = 0; cont < max_iter; cont ++){
+        double diff_sq = 0.0;
+
+        for(const auto& cell : update_cells){
+            const int j = cell.j;
+            const int i = cell.i;
+            const double prev_val = U(j,i);
+
+            if(cell.mode == 0){
+                U(j,i) = k_*((0.25 + vy*ep/8)*U(j+1,i) + (0.25 - vy*ep/8)*U(j-1,i) +
+                             (0.25 + vx*ep/8)*U(j,i+1) + (0.25 - vx*ep/8)*U(j,i-1));
+            }else if(cell.mode == 1){
+                U(j,i) = k_*(0.5*U(j,i+1) + 0.5*U(j,i-1));
+            }else if(cell.mode == 2){
+                U(j,i) = k_*(0.5*U(j+1,i) + 0.5*U(j-1,i));
+            }
+
+            const double delta = U(j,i) - prev_val;
+            diff_sq += delta * delta;
+        }
+
+        const double diff_norm = std::sqrt(diff_sq);
+        const double rel_change = diff_norm / update_cells.size();
+
+        if(rel_change < tol){
             break;
         }
-        U_prev = U;
     }
     //std::cout << "Converged in " << cont << " iterations." << std::endl;
     bool converged = (cont < max_iter);
@@ -70,7 +139,6 @@ Eigen::MatrixXd BVP(Eigen::MatrixXi& map, std::vector<std::pair<int,int>> Pdes,
     for(size_t cont = 0; cont < Pdes.size(); cont ++){
         Pdes[cont].first += 1;
         Pdes[cont].second += 1;
-        //map_bordered(Pdes[cont].second,Pdes[cont].first) = 1;
     }
     
     //Construcao de JA,IA,VA,JB,IB,VB
@@ -216,19 +284,15 @@ std::vector<double> bilinearGradient(
 
     double gx11 = -(U(y1, x1 + 1) - U(y1, x1 - 1)) * 0.5;
     double gy11 = -(U(y1 + 1, x1) - U(y1 - 1, x1)) * 0.5;
-    normalize2D(gx11, gy11);
 
     double gx21 = -(U(y1, x2 + 1) - U(y1, x2 - 1)) * 0.5;
     double gy21 = -(U(y1 + 1, x2) - U(y1 - 1, x2)) * 0.5;
-    normalize2D(gx21, gy21);
 
     double gx12 = -(U(y2, x1 + 1) - U(y2, x1 - 1)) * 0.5;
     double gy12 = -(U(y2 + 1, x1) - U(y2 - 1, x1)) * 0.5;
-    normalize2D(gx12, gy12);
 
     double gx22 = -(U(y2, x2 + 1) - U(y2, x2 - 1)) * 0.5;
     double gy22 = -(U(y2 + 1, x2) - U(y2 - 1, x2)) * 0.5;
-    normalize2D(gx22, gy22);
 
     // =========================
     // INTERPOLAÇÃO BILINEAR
@@ -245,6 +309,5 @@ std::vector<double> bilinearGradient(
         a2 * b1 * gy21 +
         a1 * b2 * gy12 +
         a2 * b2 * gy22;
-    normalize2D(gx, gy);
     return {gx, gy};
 }

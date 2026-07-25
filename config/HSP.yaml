@@ -2,9 +2,10 @@ navigation_BVP:
   ros__parameters:
     linear_max_velocity: 0.2457
     angular_max_velocity: 3.7655
-    constant_k: 0.7
+    constant_k: 0.8649
     time_scan_expiration: 5.0
     trust_range: 3.0
+    threshold_gradient: 1e-30
     solver_type: "One-shot" #Gauss-Seidel or One-shot
     # Additional parameters for Gauss-Seidel solver
     gs_max_time_s: 0.18
@@ -15,9 +16,10 @@ exploration_BVP:
   ros__parameters:
     linear_max_velocity: 0.2457
     angular_max_velocity: 3.7655
-    constant_k: 0.7
+    constant_k: 0.8649
     time_scan_expiration: 5.0
     trust_range: 3.0
+    threshold_gradient: 1e-30
     solver_type: "Gauss-Seidel" #Gauss-Seidel or One-shot
     # Additional parameters for Gauss-Seidel solver
     gs_max_time_s: 0.18

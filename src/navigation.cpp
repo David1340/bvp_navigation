@@ -23,8 +23,6 @@
 #include <tf2/LinearMath/Transform.h>
 #include <tf2/LinearMath/Vector3.h>
 
-const double PI = 3.14159265359;
-
 using namespace std::chrono_literals;
 
 class NavigationNode : public rclcpp::Node
@@ -40,6 +38,7 @@ class NavigationNode : public rclcpp::Node
             trust_range_ = this->declare_parameter("trust_range", 3.0);
             theta_ = this->declare_parameter("theta", 0.0);
             ep_ = this->declare_parameter("ep", 0.0);
+            threshold_gradient = this->declare_parameter("threshold_gradient", 1e-30);
             solver_type_ = this->declare_parameter("solver_type", "One-shot");
             gs_max_time_s_ = this->declare_parameter("gs_max_time_s", 0.18);
             gs_iter_chunk_ = this->declare_parameter("gs_iter_chunk", 200);
@@ -235,6 +234,7 @@ class NavigationNode : public rclcpp::Node
             goal_.push_back(msg->pose.position.x);
             goal_.push_back(msg->pose.position.y);
             new_goal_ = true;
+            gradient_null_warned_ = false;
             RCLCPP_INFO(this->get_logger(), "New goal position: x=%.2f, y=%.2f",  goal_[0], goal_[1]);
 
         }
@@ -268,7 +268,7 @@ class NavigationNode : public rclcpp::Node
             {
                 new_map_ = true;
                 old_map_ = map_SLAM_;
-                RCLCPP_INFO(this->get_logger(), "Mapa atualizou %d x %d",height,width);
+                RCLCPP_DEBUG(this->get_logger(), "Mapa atualizou %d x %d",width,height);
             }     
 
         }
@@ -357,15 +357,16 @@ class NavigationNode : public rclcpp::Node
             if (solver_type_ == "One-shot") {
                 U_local = BVP(map_bvp_local, pdes_local, k_, ep_, theta_);
                 converged_local = true;
+                RCLCPP_DEBUG(this->get_logger(), "Campo atualizado (One-shot)");
             } else if (solver_type_ == "Gauss-Seidel") {
                 U_local = Eigen::MatrixXd::Zero(
                     map_bvp_local.rows(),
                     map_bvp_local.cols()
                 );
                 if (U_previous.size() > 0) {
-                    const Eigen::Index copy_rows = std::min<Eigen::Index>(U_previous.rows(), map_bvp_local.rows() - pad_top);
-                    const Eigen::Index copy_cols = std::min<Eigen::Index>(U_previous.cols(), map_bvp_local.cols() - pad_left);
-                    U_local.block(pad_top, pad_left, copy_rows, copy_cols) = U_previous.block(0, 0, copy_rows, copy_cols);
+                    const Eigen::Index copy_rows = std::min<Eigen::Index>(U_previous.rows(), map_bvp_local.rows());
+                    const Eigen::Index copy_cols = std::min<Eigen::Index>(U_previous.cols(), map_bvp_local.cols());
+                    U_local.block(0, 0, copy_rows, copy_cols) = U_previous.block(0, 0, copy_rows, copy_cols);
                 }
 
                 const auto start = std::chrono::steady_clock::now();
@@ -430,16 +431,27 @@ class NavigationNode : public rclcpp::Node
                     double px = (pose_[0] - origin_map_bpv_local[0]) / resolution_local;
                     double py = (pose_[1] - origin_map_bpv_local[1]) / resolution_local;
                     std::vector<double> grad = bilinearGradient(U_local, px, py);
-                    if(grad[0] == 0.0 && grad[1] == 0.0){
+                    double norm = std::hypot(grad[0], grad[1]);
+                    if(norm < threshold_gradient){
+                        bool should_warn = false;
                         {
                             std::lock_guard<std::mutex> lock(map_mutex_);
                             new_map_ = true;
+                            if (!gradient_null_warned_) {
+                                gradient_null_warned_ = true;
+                                should_warn = true;
+                            }
                         }
-                        RCLCPP_WARN(this->get_logger(), "Gradiente nulo, o destino não é alcançável a partir da posição atual.");
+                        if (should_warn) {
+                            RCLCPP_WARN(this->get_logger(), "Gradiente nulo (%.1e < %.1e), o destino não é alcançável a partir da posição atual.", norm, threshold_gradient);
+                        }
                         msg_cmd_vel.linear.x = 0.0;
                         msg_cmd_vel.angular.z = 0.0;
                         cmd_vel_pub_->publish(msg_cmd_vel);
                         return;
+                    } else {
+                        std::lock_guard<std::mutex> lock(map_mutex_);
+                        gradient_null_warned_ = false;
                     }
                     double theta_d = std::atan2(grad[1],grad[0]);
                     double theta_e = theta_d - pose_[2];
@@ -455,6 +467,7 @@ class NavigationNode : public rclcpp::Node
                         RCLCPP_INFO(this->get_logger(), "Chegou ao destino x: %.3f, y: %.3f", pose_[0], pose_[1]);
                         std::lock_guard<std::mutex> lock(map_mutex_);
                         goal_.clear();
+                        gradient_null_warned_ = false;
                     }
 
                     msg_cmd_vel.linear.y = 0.0;
@@ -517,6 +530,8 @@ class NavigationNode : public rclcpp::Node
         int gs_iter_chunk_;
         double gs_tol_;
         bool U_converged_ = true;
+        double threshold_gradient;
+        bool gradient_null_warned_ = false;
         
 };
 
