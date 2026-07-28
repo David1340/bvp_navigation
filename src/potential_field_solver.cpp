@@ -23,7 +23,34 @@ bool BVP_GS(Eigen::MatrixXi& map, Eigen::MatrixXd& U, std::vector<std::pair<int,
                 U(j,i) = 0.0;
             }else if(i > 0 && i < map.cols() - 1 && j > 0 && j < map.rows() - 1){
                 int Nc = count_zero_neighbors(map,j,i);
-                if(Nc == 1 || Nc == 3){
+                if(Nc == 1){
+                    const bool has_left2 = (i >= 2);
+                    const bool has_right2 = (i + 2 < map.cols());
+                    const bool has_down2 = (j >= 2);
+                    const bool has_up2 = (j + 2 < map.rows());
+
+                    const bool horizontal_corridor =
+                        (has_right2 && (map(j,i+2) == 0 && map(j,i-1) == 0 && map(j,i+1) == 1)) ||
+                        (has_left2 && (map(j,i-2) == 0 && map(j,i+1) == 0 && map(j,i-1) == 1));
+
+                    const bool vertical_corridor =
+                        (has_up2 && (map(j+2,i) == 0 && map(j-1,i) == 0 && map(j+1,i) == 1)) ||
+                        (has_down2 && (map(j-2,i) == 0 && map(j+1,i) == 0 && map(j-1,i) == 1));
+
+                    if((j == 0) || (j ==  map.rows() )){
+                        U(j,i) = 0;
+                    }else if((i == 0) || (i ==  map.cols() )){
+                        U(j,i) = 0;
+                    }else if(horizontal_corridor){
+                       //não faz nada, pois é corredor
+                    }else if(vertical_corridor){
+                        //não faz nada, pois é corredor
+                    }else{
+                        U(j,i) = 0;
+                    }              
+                }else if(Nc == 3){
+                    U(j,i) = 0;
+                }else if(Nc == 2 && (map(j-1,i) != map(j+1,i))){ //não é corredor
                     U(j,i) = 0;
                 }
             }
@@ -80,6 +107,10 @@ bool BVP_GS(Eigen::MatrixXi& map, Eigen::MatrixXd& U, std::vector<std::pair<int,
     }
 
     int cont;
+    if(update_cells.empty()){
+        return true;
+    }
+
     for(cont = 0; cont < max_iter; cont ++){
         double diff_sq = 0.0;
 
@@ -102,9 +133,9 @@ bool BVP_GS(Eigen::MatrixXi& map, Eigen::MatrixXd& U, std::vector<std::pair<int,
         }
 
         const double diff_norm = std::sqrt(diff_sq);
-        const double rel_change = diff_norm / update_cells.size();
+        const double rel_change = diff_norm / static_cast<double>(update_cells.size());
 
-        if(rel_change < tol){
+        if(rel_change <= tol){
             break;
         }
     }
@@ -281,6 +312,7 @@ std::vector<double> bilinearGradient(
     // =========================
     // GRADIENTES BRUTOS
     // =========================
+
 
     double gx11 = -(U(y1, x1 + 1) - U(y1, x1 - 1)) * 0.5;
     double gy11 = -(U(y1 + 1, x1) - U(y1 - 1, x1)) * 0.5;
