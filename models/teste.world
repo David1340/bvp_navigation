@@ -1,0 +1,18 @@
+<?xml version='1.0' encoding='utf-8'?>
+<sdf version="1.7">
+  <world name="teste_world">
+    <include>
+      <uri>model://ground_plane</uri>
+    </include>
+    <include>
+      <uri>model://sun</uri>
+    </include>
+    <include>
+      <uri>model://teste</uri>
+      <pose>0 0 0 0 0 0</pose>
+    </include>
+    <scene>
+      <shadows>false</shadows>
+    </scene>
+  </world>
+</sdf>

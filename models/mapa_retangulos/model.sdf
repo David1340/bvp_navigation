@@ -1,0 +1,153 @@
+<?xml version='1.0' encoding='utf-8'?>
+<sdf version="1.7">
+  <model name="mapa_retangulos">
+    <static>true</static>
+    <link name="wall_1">
+      <pose>-0.250000 -3.750000 0.500000 0 0 1.570796</pose>
+      <visual name="wall_1_visual">
+        <geometry>
+          <box>
+            <size>0.500000 25.500000 1.000000</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.55 0.55 0.55 1</ambient>
+          <diffuse>0.70 0.70 0.70 1</diffuse>
+        </material>
+      </visual>
+      <collision name="wall_1_collision">
+        <geometry>
+          <box>
+            <size>0.500000 25.500000 1.000000</size>
+          </box>
+        </geometry>
+      </collision>
+    </link>
+    <link name="wall_2">
+      <pose>12.250000 1.750000 0.500000 0 0 3.141593</pose>
+      <visual name="wall_2_visual">
+        <geometry>
+          <box>
+            <size>0.500000 10.500000 1.000000</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.55 0.55 0.55 1</ambient>
+          <diffuse>0.70 0.70 0.70 1</diffuse>
+        </material>
+      </visual>
+      <collision name="wall_2_collision">
+        <geometry>
+          <box>
+            <size>0.500000 10.500000 1.000000</size>
+          </box>
+        </geometry>
+      </collision>
+    </link>
+    <link name="wall_3">
+      <pose>-0.500000 6.750000 0.500000 0 0 -1.570796</pose>
+      <visual name="wall_3_visual">
+        <geometry>
+          <box>
+            <size>0.500000 25.000000 1.000000</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.55 0.55 0.55 1</ambient>
+          <diffuse>0.70 0.70 0.70 1</diffuse>
+        </material>
+      </visual>
+      <collision name="wall_3_collision">
+        <geometry>
+          <box>
+            <size>0.500000 25.000000 1.000000</size>
+          </box>
+        </geometry>
+      </collision>
+    </link>
+    <link name="wall_4">
+      <pose>-12.750000 1.499500 0.500000 0 0 0.000000</pose>
+      <visual name="wall_4_visual">
+        <geometry>
+          <box>
+            <size>0.500000 9.999000 1.000000</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.55 0.55 0.55 1</ambient>
+          <diffuse>0.70 0.70 0.70 1</diffuse>
+        </material>
+      </visual>
+      <collision name="wall_4_collision">
+        <geometry>
+          <box>
+            <size>0.500000 9.999000 1.000000</size>
+          </box>
+        </geometry>
+      </collision>
+    </link>
+    <link name="wall_5">
+      <pose>4.853253 2.513594 0.500000 0 0 0.261799</pose>
+      <visual name="wall_5_visual">
+        <geometry>
+          <box>
+            <size>0.500000 3.000000 1.000000</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.55 0.55 0.55 1</ambient>
+          <diffuse>0.70 0.70 0.70 1</diffuse>
+        </material>
+      </visual>
+      <collision name="wall_5_collision">
+        <geometry>
+          <box>
+            <size>0.500000 3.000000 1.000000</size>
+          </box>
+        </geometry>
+      </collision>
+    </link>
+    <link name="wall_6">
+      <pose>3.343212 2.112106 0.500000 0 0 -1.308997</pose>
+      <visual name="wall_6_visual">
+        <geometry>
+          <box>
+            <size>0.875000 2.625000 1.000000</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.55 0.55 0.55 1</ambient>
+          <diffuse>0.70 0.70 0.70 1</diffuse>
+        </material>
+      </visual>
+      <collision name="wall_6_collision">
+        <geometry>
+          <box>
+            <size>0.875000 2.625000 1.000000</size>
+          </box>
+        </geometry>
+      </collision>
+    </link>
+    <link name="wall_7">
+      <pose>6.391992 3.049459 0.500000 0 0 -1.308997</pose>
+      <visual name="wall_7_visual">
+        <geometry>
+          <box>
+            <size>0.625000 2.750000 1.000000</size>
+          </box>
+        </geometry>
+        <material>
+          <ambient>0.55 0.55 0.55 1</ambient>
+          <diffuse>0.70 0.70 0.70 1</diffuse>
+        </material>
+      </visual>
+      <collision name="wall_7_collision">
+        <geometry>
+          <box>
+            <size>0.625000 2.750000 1.000000</size>
+          </box>
+        </geometry>
+      </collision>
+    </link>
+  </model>
+</sdf>
