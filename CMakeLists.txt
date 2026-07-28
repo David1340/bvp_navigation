@@ -81,4 +81,14 @@ install(DIRECTORY include/
   DESTINATION include
 )
 
+set(_resource_dirs
+  launch
+  config
+)
+
+install(DIRECTORY
+  ${_resource_dirs}
+  DESTINATION share/${PROJECT_NAME}
+)
+
 ament_package()
