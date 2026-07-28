@@ -8,7 +8,7 @@ template <typename Derived>
 std::pair<std::vector<std::pair<int,int>>, Eigen::MatrixXi> nonzero(
     const Eigen::MatrixBase<Derived>& mat,
     double eps = 1e-9)
-{
+{   
     std::vector<std::pair<int,int>> indices;
     Eigen::MatrixXi map_indices = Eigen::MatrixXi::Ones(mat.rows(), mat.cols());
     map_indices = -1 * map_indices;
@@ -26,13 +26,12 @@ std::pair<std::vector<std::pair<int,int>>, Eigen::MatrixXi> nonzero(
     return {indices, map_indices};
 }
 
-template <typename Derived>
-int count_zero_neighbors(const Eigen::MatrixBase<Derived>& mat, int j, int i, double eps = 1e-9){
+inline int count_zero_neighbors(const Eigen::MatrixXi& mat, int j, int i){
     int Nc = 0; 
-    if (mat(j+1,i) == eps) { Nc++; }
-    if (mat(j-1,i) == eps) { Nc++; }
-    if (mat(j,i+1) == eps) { Nc++; }
-    if (mat(j,i-1) == eps) { Nc++; }
+    if (mat(j+1,i) == 0) { Nc++; }
+    if (mat(j-1,i) == 0) { Nc++; }
+    if (mat(j,i+1) == 0) { Nc++; }
+    if (mat(j,i-1) == 0) { Nc++; }
     return Nc;
 }
 
