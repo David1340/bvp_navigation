@@ -93,7 +93,7 @@ def generate_launch_description():
 
     declare_BVP_params = DeclareLaunchArgument(
         'bvp_params_file',
-        default_value=os.path.join(bvp_share, 'config', 'HSP.yaml'),
+        default_value=os.path.join(bvp_share, 'config', 'Laplace.yaml'),
         description='Parameter file for bvp_navigation exploration node.'
     )
 
