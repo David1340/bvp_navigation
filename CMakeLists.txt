@@ -84,6 +84,8 @@ install(DIRECTORY include/
 set(_resource_dirs
   launch
   config
+  .rviz2
+  models
 )
 
 install(DIRECTORY

@@ -16,7 +16,7 @@ def generate_launch_description():
     slam_share = get_package_share_directory('slam_toolbox')
     tb3_gazebo_share = get_package_share_directory('turtlebot3_gazebo')
     gazebo_ros_share = get_package_share_directory('gazebo_ros')
-
+    
     use_sim_time = LaunchConfiguration('use_sim_time')
     x_pose = LaunchConfiguration('x_pose')
     y_pose = LaunchConfiguration('y_pose')
@@ -24,7 +24,7 @@ def generate_launch_description():
     use_rviz = LaunchConfiguration('use_rviz')
     rviz_config = LaunchConfiguration('rviz_config')
     slam_params_file = LaunchConfiguration('slam_params_file')
-    laplace_params_file = LaunchConfiguration('laplace_params_file')
+    bvp_params_file = LaunchConfiguration('bvp_params_file')
     turtlebot3_model = LaunchConfiguration('turtlebot3_model')
     models_dir = LaunchConfiguration('models_dir')
     world = LaunchConfiguration('world')
@@ -35,15 +35,17 @@ def generate_launch_description():
         description='Use simulation clock (Gazebo).'
     )
 
+
+
     declare_models_dir = DeclareLaunchArgument(
         'models_dir',
-        default_value='/home/david/doutorado_ws/src/models',
+        default_value=os.path.join(bvp_share, 'models'),
         description='Directory containing generated map models and worlds.'
     )
 
     declare_world = DeclareLaunchArgument(
         'world',
-        default_value='/home/david/doutorado_ws/src/models/teste.world',
+        default_value=os.path.join(bvp_share, 'models', 'teste.world'),
         description='Absolute path to Gazebo world file.'
     )
 
@@ -79,7 +81,7 @@ def generate_launch_description():
 
     declare_rviz_config = DeclareLaunchArgument(
         'rviz_config',
-        default_value='/home/david/doutorado_ws/src/.rviz2/base_full.rviz',
+        default_value=os.path.join(bvp_share, '.rviz2', 'base_full.rviz'),
         description='Absolute path to the RViz2 config file.'
     )
 
@@ -89,8 +91,8 @@ def generate_launch_description():
         description='SLAM Toolbox parameter file for async mapping.'
     )
 
-    declare_laplace_params = DeclareLaunchArgument(
-        'laplace_params_file',
+    declare_BVP_params = DeclareLaunchArgument(
+        'bvp_params_file',
         default_value=os.path.join(bvp_share, 'config', 'HSP.yaml'),
         description='Parameter file for bvp_navigation exploration node.'
     )
@@ -104,8 +106,6 @@ def generate_launch_description():
         name='GAZEBO_MODEL_PATH',
         value=[
             models_dir,
-            ':',
-            '/home/david/doutorado_ws/src/model_editor_models',
             ':',
             os.path.expanduser('~/.gazebo/models'),
             ':',
@@ -160,7 +160,7 @@ def generate_launch_description():
         name='exploration_BVP',
         output='screen',
         parameters=[
-            laplace_params_file,
+            bvp_params_file,
             {'use_sim_time': use_sim_time},
         ],
     )
@@ -192,7 +192,7 @@ def generate_launch_description():
         declare_use_rviz,
         declare_rviz_config,
         declare_slam_params,
-        declare_laplace_params,
+        declare_BVP_params,
         set_tb3_model_env,
         set_gazebo_model_path_env,
         gzserver,
