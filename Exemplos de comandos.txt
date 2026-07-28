@@ -1,0 +1,26 @@
+ros2 run bvp_navigation navigation --ros-args --params-file src/bvp_navigation/config/Laplace.yaml
+
+ros2 run bvp_navigation exploration  --ros-args --params-file src/bvp_navigation/config/Laplace.yaml
+
+ros2 run bvp_navigation navigation --ros-args --params-file src/bvp_navigation/config/HSP.yaml
+
+ros2 run bvp_navigation navigation --ros-args --params-file src/bvp_navigation/config/ul.yaml
+
+rviz2 -d .rviz2/base_full.rviz
+
+ros2 launch turtlebot3_gazebo empty_world.launch.py
+
+ros2 launch slam_toolbox online_async_launch.py
+
+colcon build --symlink-install --packages-select bvp_navigation && ros2 run bvp_navigation navigation  --ros-args --params-file src/bvp_navigation/config/Laplace.yaml
+
+ros2 launch turtlebot3_gazebo turtlebot3_house.launch.py x_pose:=-6.0 y_pose:=-3.0
+
+ros2 run nav2_map_server map_saver_cli -f ~/mapa
+
+
+colcon build --symlink-install --packages-select bvp_navigation && ros2 launch bvp_navigation sim_slam_exploration.launch.py
+
+Parar fazer:
+    verificar offset do slam toolbox
+    colocar como conhecido os pontos visitados pelo robõ
