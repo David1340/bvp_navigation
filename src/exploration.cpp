@@ -22,8 +22,107 @@
 #include <tf2/LinearMath/Transform.h>
 #include <tf2/LinearMath/Vector3.h>
 #include <limits>
+#include <cstdint>
 
 using namespace std::chrono_literals;
+
+namespace {
+
+struct WorkingGridResult {
+    Eigen::MatrixXi map;
+    std::vector<std::pair<int, int>> unknown_cells;
+    std::vector<double> origin;
+    double resolution = 0.1;
+};
+
+WorkingGridResult buildWorkingGrid(
+    const nav_msgs::msg::OccupancyGrid& msg,
+    double requested_resolution,
+    bool collect_unknown)
+{
+    WorkingGridResult out;
+    const int src_w = static_cast<int>(msg.info.width);
+    const int src_h = static_cast<int>(msg.info.height);
+    const double src_res = static_cast<double>(msg.info.resolution);
+
+    out.origin = std::vector<double>{msg.info.origin.position.x, msg.info.origin.position.y};
+    out.resolution = src_res;
+
+    if (src_w <= 0 || src_h <= 0 || src_res <= 0.0) {
+        return out;
+    }
+
+    const double target_res = (requested_resolution > src_res) ? requested_resolution : src_res;
+    out.resolution = target_res;
+
+    if (std::abs(target_res - src_res) < 1e-12) {
+        out.map = Eigen::MatrixXi::Ones(src_h, src_w);
+        for (int y = 0; y < src_h; ++y) {
+            for (int x = 0; x < src_w; ++x) {
+                const int idx = y * src_w + x;
+                const int8_t value = msg.data[idx];
+                if (value == 100) {
+                    out.map(y, x) = 0;
+                } else if (collect_unknown && value == -1) {
+                    out.unknown_cells.emplace_back(x, y);
+                }
+            }
+        }
+        return out;
+    }
+
+    const int dst_w = std::max(1, static_cast<int>(std::ceil((src_w * src_res) / target_res)));
+    const int dst_h = std::max(1, static_cast<int>(std::ceil((src_h * src_res) / target_res)));
+
+    out.map = Eigen::MatrixXi::Ones(dst_h, dst_w);
+    if (collect_unknown) {
+        out.unknown_cells.reserve(static_cast<size_t>(dst_h * dst_w / 4));
+    }
+
+    for (int y = 0; y < dst_h; ++y) {
+        const int src_y0 = std::max(0, std::min(src_h - 1, static_cast<int>(std::floor((y * target_res) / src_res))));
+        int src_y1 = std::max(src_y0 + 1, static_cast<int>(std::ceil(((y + 1) * target_res) / src_res)));
+        src_y1 = std::min(src_h, src_y1);
+
+        for (int x = 0; x < dst_w; ++x) {
+            const int src_x0 = std::max(0, std::min(src_w - 1, static_cast<int>(std::floor((x * target_res) / src_res))));
+            int src_x1 = std::max(src_x0 + 1, static_cast<int>(std::ceil(((x + 1) * target_res) / src_res)));
+            src_x1 = std::min(src_w, src_x1);
+
+            bool has_occupied = false;
+            int unknown_count = 0;
+            int free_count = 0;
+            for (int yy = src_y0; yy < src_y1 && !has_occupied; ++yy) {
+                for (int xx = src_x0; xx < src_x1; ++xx) {
+                    const int idx = yy * src_w + xx;
+                    const int8_t value = msg.data[idx];
+                    if (value == 100) {
+                        has_occupied = true;
+                        break;
+                    }
+                    if (value == -1) {
+                        unknown_count++;
+                    } else {
+                        free_count++;
+                    }
+                }
+            }
+
+            if (has_occupied) {
+                out.map(y, x) = 0;
+            } else {
+                const bool majority_unknown = (unknown_count >= free_count);
+                if (collect_unknown && majority_unknown) {
+                    out.unknown_cells.emplace_back(x, y);
+                }
+            }
+        }
+    }
+
+    return out;
+}
+
+}  // namespace
 
 class ExplorationNode : public rclcpp::Node
 {
@@ -38,10 +137,16 @@ class ExplorationNode : public rclcpp::Node
             trust_range_ = this->declare_parameter("trust_range", 3.0);
             theta_ = this->declare_parameter("theta", 0.0);
             ep_ = this->declare_parameter("ep", 0.0);
+            threshold_gradient = this->declare_parameter("threshold_gradient", 1e-9);
             solver_type_ = this->declare_parameter("solver_type", "One-shot");
+            publish_mapa_bvp_ = this->declare_parameter("publish_mapa_bvp", true);
+            working_grid_resolution_ = this->declare_parameter("working_grid_resolution", 0.2);
             gs_max_time_s_ = this->declare_parameter("gs_max_time_s", 0.18);
             gs_iter_chunk_ = this->declare_parameter("gs_iter_chunk", 200);
             gs_tol_ = this->declare_parameter("gs_tol", 1e-30);
+            if (working_grid_resolution_ <= 0.0) {
+                RCLCPP_WARN(this->get_logger(), "working_grid_resolution <= 0.0. Using map native resolution.");
+            }
             if(gs_max_time_s_ > 0.18){
                 gs_max_time_s_ = 0.18;
                 RCLCPP_WARN(this->get_logger(), "gs_max_time_s is too high, setting to 0.18");
@@ -55,12 +160,16 @@ class ExplorationNode : public rclcpp::Node
                                             "trust_range = %.4f.\n"
                                             "theta = %.4f.\n"
                                             "ep = %.4f.\n"
+                                            "threshold_gradient = %.3e.\n"
                                             "solver_type = %s.\n"
+                                            "publish_mapa_bvp = %s.\n"
+                                            "working_grid_resolution = %.4f.\n"
                                             "gs_max_time_s = %.4f.\n"
                                             "gs_iter_chunk = %d.\n"
                                             "gs_tol = %.3e.\n",
-                                            Vmax_, Wmax_, k_, time_scan_expiration_, trust_range_, theta_, ep_,
-                                            solver_type_.c_str(), gs_max_time_s_, gs_iter_chunk_, gs_tol_);
+                                            Vmax_, Wmax_, k_, time_scan_expiration_, trust_range_, theta_, ep_, threshold_gradient,
+                                            solver_type_.c_str(), publish_mapa_bvp_ ? "true" : "false", working_grid_resolution_,
+                                            gs_max_time_s_, gs_iter_chunk_, gs_tol_);
             std::this_thread::sleep_for(std::chrono::seconds(3));
 
             tf_buffer_ = std::make_shared<tf2_ros::Buffer>(this->get_clock());
@@ -72,6 +181,8 @@ class ExplorationNode : public rclcpp::Node
             scan_callback_group_ = this->create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive);
 
             cmd_vel_pub_ = this->create_publisher<geometry_msgs::msg::Twist>("cmd_vel", 10); 
+            mapa_bvp_pub_ = this->create_publisher<nav_msgs::msg::OccupancyGrid>(
+                "mapa_bvp", rclcpp::QoS(rclcpp::KeepLast(1)).reliable().transient_local());
             cmd_vel_timer_ = this->create_wall_timer(50ms, 
                                                     std::bind(&ExplorationNode::send_cmd_vel, this),
                                                     cmd_vel_callback_group_);
@@ -215,32 +326,75 @@ class ExplorationNode : public rclcpp::Node
                 last_seen_SCAN_ = std::move(last_seen_local);
                 originScan_ = std::move(origin_scan_local);
             }
+
+            // Map publishing now occurs only from the BVP map in updatePotential.
+        }
+
+        void publishBvpMap()
+        {
+            Eigen::MatrixXi map_bvp_local;
+            std::vector<double> origin_bvp_local;
+            std::string map_frame_local;
+            double resolution_local = 0.0;
+
+            {
+                std::lock_guard<std::mutex> lock(map_mutex_);
+                if (map_BVP_.size() == 0 || originMap_BPV_.size() != 2 || resolution_ <= 0.0 || map_frame_.empty()) {
+                    return;
+                }
+
+                map_bvp_local = map_BVP_;
+                origin_bvp_local = originMap_BPV_;
+                map_frame_local = map_frame_;
+                resolution_local = resolution_;
+            }
+
+            nav_msgs::msg::OccupancyGrid mapa_bvp_msg;
+            mapa_bvp_msg.header.stamp = this->now();
+            mapa_bvp_msg.header.frame_id = map_frame_local;
+            mapa_bvp_msg.info.map_load_time = mapa_bvp_msg.header.stamp;
+            mapa_bvp_msg.info.resolution = static_cast<float>(resolution_local);
+            mapa_bvp_msg.info.width = static_cast<uint32_t>(map_bvp_local.cols());
+            mapa_bvp_msg.info.height = static_cast<uint32_t>(map_bvp_local.rows());
+            mapa_bvp_msg.info.origin.position.x = origin_bvp_local[0];
+            mapa_bvp_msg.info.origin.position.y = origin_bvp_local[1];
+            mapa_bvp_msg.info.origin.position.z = 0.0;
+            mapa_bvp_msg.info.origin.orientation.x = 0.0;
+            mapa_bvp_msg.info.origin.orientation.y = 0.0;
+            mapa_bvp_msg.info.origin.orientation.z = 0.0;
+            mapa_bvp_msg.info.origin.orientation.w = 1.0;
+
+            mapa_bvp_msg.data.assign(mapa_bvp_msg.info.width * mapa_bvp_msg.info.height, 0);
+            for (int y = 0; y < map_bvp_local.rows(); ++y) {
+                for (int x = 0; x < map_bvp_local.cols(); ++x) {
+                    const size_t idx = static_cast<size_t>(y) * mapa_bvp_msg.info.width + static_cast<size_t>(x);
+                    if (map_bvp_local(y, x) == 0) {
+                        mapa_bvp_msg.data[idx] = 100;
+                    }
+                }
+            }
+
+            mapa_bvp_pub_->publish(mapa_bvp_msg);
         }
         
         void mapCallback(const nav_msgs::msg::OccupancyGrid::SharedPtr msg)
         {
+            const WorkingGridResult converted = buildWorkingGrid(*msg, working_grid_resolution_, true);
+            if (converted.map.size() == 0) {
+                return;
+            }
+
             std::lock_guard<std::mutex> lock(map_mutex_);
-            int width = msg->info.width;
-            int height = msg->info.height;
-            resolution_ = msg->info.resolution;
+            const int width = static_cast<int>(converted.map.cols());
+            const int height = static_cast<int>(converted.map.rows());
+            resolution_ = converted.resolution;
             
-            originMap_ =  std::vector<double>{msg->info.origin.position.x,
-                                            msg->info.origin.position.y};
+            originMap_ = converted.origin;
             
             map_frame_ = msg->header.frame_id;
 
-            map_SLAM_ = Eigen::MatrixXi::Ones(height, width);
-            Pdes_.clear();
-            for (int i = 0; i < height; i++) {
-                for (int j = 0; j < width; j++) {
-                    int index = i * width + j;
-                    if(msg->data[index] == 100){
-                        map_SLAM_(i, j) = 0;
-                    }else if(msg->data[index] == -1){
-                        Pdes_.emplace_back(j, i);
-                    }
-                }
-            }
+            map_SLAM_ = converted.map;
+            Pdes_ = converted.unknown_cells;
             new_map_ = true;
             if (map_SLAM_.rows() != old_map_.rows() ||
                 map_SLAM_.cols() != old_map_.cols() ||
@@ -248,7 +402,9 @@ class ExplorationNode : public rclcpp::Node
             {
                 //new_map_ = true;
                 old_map_ = map_SLAM_;
-                RCLCPP_INFO(this->get_logger(), "Mapa atualizou %d x %d",height,width);
+                RCLCPP_DEBUG(this->get_logger(),
+                             "Mapa atualizou %d x %d (origem %.3f, %.3f, res %.3f)",
+                             width, height, originMap_[0], originMap_[1], resolution_);
             }     
 
         }
@@ -270,10 +426,11 @@ class ExplorationNode : public rclcpp::Node
                     RCLCPP_WARN(this->get_logger(), "Mapa está vazio: %s", map_SLAM_.size() == 0 ? "true" : "false");
                 }
 
-                should_recompute = (new_map_ || !U_converged_);
+                /*should_recompute = (new_map_ || !U_converged_);
                 if (!should_recompute) {
                     return;
-                }
+                }*/
+                should_recompute = true;
 
                 map_slam_local = map_SLAM_;
                 map_scan_local = map_SCAN_;
@@ -296,8 +453,8 @@ class ExplorationNode : public rclcpp::Node
                         (now - last_seen_scan_local(j, i)) < time_scan_expiration_) {
                         const double j_scan = j * resolution_local + origin_scan_local[1];
                         const double i_scan = i * resolution_local + origin_scan_local[0];
-                        const int j_bvp = static_cast<int>(std::floor((j_scan - origin_map_bpv_local[1]) / resolution_local));
-                        const int i_bvp = static_cast<int>(std::floor((i_scan - origin_map_bpv_local[0]) / resolution_local));
+                        const int j_bvp = static_cast<int>(std::round((j_scan - origin_map_bpv_local[1]) / resolution_local));
+                        const int i_bvp = static_cast<int>(std::round((i_scan - origin_map_bpv_local[0]) / resolution_local));
                         if (j_bvp >= 0 && j_bvp < map_bvp_local.rows() && i_bvp >= 0 && i_bvp < map_bvp_local.cols()) {
                             map_bvp_local(j_bvp, i_bvp) = 0;
                         }
@@ -334,13 +491,13 @@ class ExplorationNode : public rclcpp::Node
                         break;
                     }
                 }
-
+                
                 if (!converged_local) {
-                    RCLCPP_INFO(this->get_logger(),
+                    RCLCPP_DEBUG(this->get_logger(),
                         "Gauss-Seidel não convergiu no orçamento de tempo (%.4f s). Continuará no próximo ciclo.",
                         gs_max_time_s_);
                 }else{
-                    RCLCPP_INFO(this->get_logger(),
+                    RCLCPP_DEBUG(this->get_logger(),
                         "Convergiu em (%f s)",elapsed_s);
                 }
 
@@ -354,6 +511,10 @@ class ExplorationNode : public rclcpp::Node
                 U_converged_ = converged_local;
                 new_map_ = false;
                 new_goal_ = false;
+            }
+
+            if (publish_mapa_bvp_) {
+                publishBvpMap();
             }
 
         }
@@ -390,12 +551,14 @@ class ExplorationNode : public rclcpp::Node
                     double py = (pose_[1] - origin_map_bpv_local[1]) / resolution_local;
                     std::vector<double> grad = bilinearGradient(U_local, px, py);
 
-                    if(grad[0] == 0.0 && grad[1] == 0.0){
-                        RCLCPP_WARN(this->get_logger(), "Gradiente nulo, não há pontos desconhecidos alcançáveis a partir da posição atual.");
+                    const double norm = std::hypot(grad[0], grad[1]);
+                    RCLCPP_INFO(this->get_logger(), "norma do gradiente: %.3e",norm);
+                    if(norm < threshold_gradient){
                         {
                             std::lock_guard<std::mutex> lock(map_mutex_);
                             new_map_ = true;
                         }
+                        RCLCPP_WARN(this->get_logger(), "Gradiente nulo (%.1e < %.1e), o destino não é alcançável a partir da posição atual.", norm, threshold_gradient);
                         msg_cmd_vel.linear.x = 0.0;
                         msg_cmd_vel.angular.z = 0.0;
                         cmd_vel_pub_->publish(msg_cmd_vel);
@@ -439,6 +602,7 @@ class ExplorationNode : public rclcpp::Node
     rclcpp::TimerBase::SharedPtr cmd_vel_timer_;
     rclcpp::TimerBase::SharedPtr potential_timer_;
     rclcpp::Publisher<geometry_msgs::msg::Twist>::SharedPtr cmd_vel_pub_;
+    rclcpp::Publisher<nav_msgs::msg::OccupancyGrid>::SharedPtr mapa_bvp_pub_;
     rclcpp::Subscription<nav_msgs::msg::OccupancyGrid>::SharedPtr map_sub_;
     rclcpp::Subscription<sensor_msgs::msg::LaserScan>::SharedPtr scan_sub_;
     rclcpp::CallbackGroup::SharedPtr cmd_vel_callback_group_;
@@ -463,6 +627,8 @@ class ExplorationNode : public rclcpp::Node
     double resolution_;
     std::string map_frame_;
     std::string solver_type_;
+    bool publish_mapa_bvp_;
+    double working_grid_resolution_;
     double gs_max_time_s_;
     int gs_iter_chunk_;
     double gs_tol_;
@@ -470,6 +636,7 @@ class ExplorationNode : public rclcpp::Node
     double trust_range_;
     std::vector<std::pair<int,int>> Pdes_;
     std::vector<double> pose_;
+    double threshold_gradient;
 };
 
 int main(int argc, char * argv[])
