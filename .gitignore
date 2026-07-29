@@ -1,4 +1,4 @@
 *.csv
 *.png
-*.yaml
-*.pgm
+*models/*.yaml
+*models/*.pgm

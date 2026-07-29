@@ -6,13 +6,13 @@ navigation_BVP:
     time_scan_expiration: 1.0
     trust_range: 0.6
     working_grid_resolution: 0.2
-    threshold_gradient: 1e-50
+    threshold_gradient: 1e-70
     solver_type: "Gauss-Seidel" #Gauss-Seidel or One-shot
     publish_mapa_bvp: true
     # Additional parameters for Gauss-Seidel solver
     gs_max_time_s: 0.18
     gs_iter_chunk: 50
-    gs_tol: 1e-30
+    gs_tol: 1e-50
 
 exploration_BVP:
   ros__parameters:
@@ -22,10 +22,10 @@ exploration_BVP:
     time_scan_expiration: 1.0
     trust_range: 0.6 #2.0
     working_grid_resolution: 0.2
-    threshold_gradient: 1e-50
+    threshold_gradient: 1e-70
     solver_type: "Gauss-Seidel" #Gauss-Seidel or One-shot
     publish_mapa_bvp: true
     # Additional parameters for Gauss-Seidel solver
     gs_max_time_s: 0.18
     gs_iter_chunk: 50
-    gs_tol: 1e-30
+    gs_tol: 1e-50
