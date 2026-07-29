@@ -552,13 +552,19 @@ class ExplorationNode : public rclcpp::Node
                     std::vector<double> grad = bilinearGradient(U_local, px, py);
 
                     const double norm = std::hypot(grad[0], grad[1]);
-                    RCLCPP_INFO(this->get_logger(), "norma do gradiente: %.3e",norm);
+                    RCLCPP_DEBUG(this->get_logger(), "norma do gradiente: %.3e",norm);
                     if(norm < threshold_gradient){
                         {
                             std::lock_guard<std::mutex> lock(map_mutex_);
                             new_map_ = true;
                         }
-                        RCLCPP_WARN(this->get_logger(), "Gradiente nulo (%.1e < %.1e), o destino não é alcançável a partir da posição atual.", norm, threshold_gradient);
+                        if(!finished_) {
+                            finished_ = true; 
+                            finish_time_ = this->now().seconds();
+                            RCLCPP_WARN(this->get_logger(), "Gradiente nulo (%.1e < %.1e), não há  mais fronteiras alcançáveis a partir da posição atual.", norm, threshold_gradient);
+                            RCLCPP_INFO(this->get_logger(), "Missão concluída em %d s", static_cast<int>(finish_time_ - start_time_));
+                        }
+
                         msg_cmd_vel.linear.x = 0.0;
                         msg_cmd_vel.angular.z = 0.0;
                         cmd_vel_pub_->publish(msg_cmd_vel);
@@ -579,6 +585,10 @@ class ExplorationNode : public rclcpp::Node
                     msg_cmd_vel.angular.y = 0.0;
                     
                     cmd_vel_pub_->publish(msg_cmd_vel);
+                    if(!started_) {started_ = true; start_time_ = this->now().seconds();}
+                    
+                }else{
+                    finished_ = false;
                 }
 
             }
@@ -637,6 +647,10 @@ class ExplorationNode : public rclcpp::Node
     std::vector<std::pair<int,int>> Pdes_;
     std::vector<double> pose_;
     double threshold_gradient;
+    bool started_ = false;
+    bool finished_ = false;
+    double start_time_;
+    double finish_time_;
 };
 
 int main(int argc, char * argv[])
