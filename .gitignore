@@ -2,3 +2,4 @@
 *.png
 *models/*.yaml
 *models/*.pgm
+*test/results/*

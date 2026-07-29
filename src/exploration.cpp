@@ -1,6 +1,7 @@
 #include <Eigen/Dense>
 #include <Eigen/Sparse>
 #include <vector>
+#include <fstream>
 
 #include "rclcpp/rclcpp.hpp"
 #include "rclcpp/executors/multi_threaded_executor.hpp"
@@ -549,6 +550,7 @@ class ExplorationNode : public rclcpp::Node
                     auto msg_cmd_vel = geometry_msgs::msg::Twist();
                     double px = (pose_[0] - origin_map_bpv_local[0]) / resolution_local;
                     double py = (pose_[1] - origin_map_bpv_local[1]) / resolution_local;
+                    trajetoria.emplace_back(pose_[0], pose_[1]);
                     std::vector<double> grad = bilinearGradient(U_local, px, py);
 
                     const double norm = std::hypot(grad[0], grad[1]);
@@ -563,6 +565,22 @@ class ExplorationNode : public rclcpp::Node
                             finish_time_ = this->now().seconds();
                             RCLCPP_WARN(this->get_logger(), "Gradiente nulo (%.1e < %.1e), não há  mais fronteiras alcançáveis a partir da posição atual.", norm, threshold_gradient);
                             RCLCPP_INFO(this->get_logger(), "Missão concluída em %d s", static_cast<int>(finish_time_ - start_time_));
+                            double dist = 0.0;
+                            for(size_t i = 1; i < trajetoria.size(); ++i){
+                                const double dx = trajetoria[i].first - trajetoria[i-1].first;
+                                const double dy = trajetoria[i].second - trajetoria[i-1].second;
+                                dist += std::hypot(dx, dy);
+                            }
+                            RCLCPP_INFO(this->get_logger(), "Distância percorrida: %.d m", static_cast<int>(dist));
+
+                            std::ofstream file("src/bvp_navigation/test/results/trajetoria.txt");
+                            if (file.is_open()) {
+                                for (const auto &point : trajetoria) {
+                                    file << point.first << "," << point.second << "\n";
+                                }
+                                file.close();
+                                RCLCPP_INFO(this->get_logger(), "Trajetória salva em src/bvp_navigation/test/results/trajetoria.txt");
+                            }
                         }
 
                         msg_cmd_vel.linear.x = 0.0;
@@ -651,6 +669,7 @@ class ExplorationNode : public rclcpp::Node
     bool finished_ = false;
     double start_time_;
     double finish_time_;
+    std::vector<std::pair<double,double>> trajetoria;
 };
 
 int main(int argc, char * argv[])
