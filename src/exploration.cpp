@@ -24,6 +24,8 @@
 #include <tf2/LinearMath/Vector3.h>
 #include <limits>
 #include <cstdint>
+#include "std_srvs/srv/trigger.hpp"
+
 
 using namespace std::chrono_literals;
 
@@ -145,6 +147,7 @@ class ExplorationNode : public rclcpp::Node
             gs_max_time_s_ = this->declare_parameter("gs_max_time_s", 0.18);
             gs_iter_chunk_ = this->declare_parameter("gs_iter_chunk", 200);
             gs_tol_ = this->declare_parameter("gs_tol", 1e-30);
+            experiment_service = this->declare_parameter("experiment_service", false);
             if (working_grid_resolution_ <= 0.0) {
                 RCLCPP_WARN(this->get_logger(), "working_grid_resolution <= 0.0. Using map native resolution.");
             }
@@ -199,6 +202,13 @@ class ExplorationNode : public rclcpp::Node
             potential_timer_ = this->create_wall_timer( /*To obtain the potential field*/
                             200ms, std::bind(&ExplorationNode::updatePotential, this),
                             potential_callback_group_);
+            if(experiment_service)
+            {
+                client_ = this->create_client<std_srvs::srv::Trigger>( "/finish_experiment");
+                while (!client_->wait_for_service(std::chrono::seconds(1))) {
+                    RCLCPP_WARN(get_logger(), "Aguardando ExperimentManager...");
+                }
+            }
 
         }
 
@@ -419,7 +429,7 @@ class ExplorationNode : public rclcpp::Node
             std::vector<std::pair<int,int>> pdes_local;
             Eigen::MatrixXd U_previous;
             double resolution_local = 0.0;
-            bool should_recompute = false;
+            //bool should_recompute = false;
 
             {
                 std::lock_guard<std::mutex> lock(map_mutex_);
@@ -431,7 +441,7 @@ class ExplorationNode : public rclcpp::Node
                 if (!should_recompute) {
                     return;
                 }*/
-                should_recompute = true;
+                //should_recompute = true;
 
                 map_slam_local = map_SLAM_;
                 map_scan_local = map_SCAN_;
@@ -581,6 +591,12 @@ class ExplorationNode : public rclcpp::Node
                                 file.close();
                                 RCLCPP_INFO(this->get_logger(), "Trajetória salva em src/bvp_navigation/test/results/trajetoria.txt");
                             }
+                            if(experiment_service){
+                                // Envia requisição para finalizar o experimento
+                                auto request = std::make_shared<std_srvs::srv::Trigger::Request>();
+                                client_->async_send_request(request);
+                            }
+                            
                         }
 
                         msg_cmd_vel.linear.x = 0.0;
@@ -670,6 +686,8 @@ class ExplorationNode : public rclcpp::Node
     double start_time_;
     double finish_time_;
     std::vector<std::pair<double,double>> trajetoria;
+    rclcpp::Client<std_srvs::srv::Trigger>::SharedPtr client_;
+    bool experiment_service;
 };
 
 int main(int argc, char * argv[])

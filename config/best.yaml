@@ -33,3 +33,4 @@ exploration_BVP:
     gs_max_time_s: 0.18
     gs_iter_chunk: 50
     gs_tol: 1e-50
+    experiment_service: true
