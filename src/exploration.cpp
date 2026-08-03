@@ -591,6 +591,19 @@ class ExplorationNode : public rclcpp::Node
                                 file.close();
                                 RCLCPP_INFO(this->get_logger(), "Trajetória salva em src/bvp_navigation/test/results/trajetoria.txt");
                             }
+
+                            std::ofstream file2("src/bvp_navigation/test/results/metricas.txt", std::ios::app);
+                            if (file2.is_open()) {
+                                file2 << static_cast<int>(finish_time_ - start_time_) << "," << static_cast<int>(dist) << "\n";
+                                file2.close();
+
+                                RCLCPP_INFO(this->get_logger(),
+                                            "Métricas adicionadas em src/bvp_navigation/test/results/metricas.txt");
+                            } else{
+                                RCLCPP_ERROR(this->get_logger(),
+                                            "Não foi possível abrir o arquivo.");
+                            }
+
                             if(experiment_service){
                                 // Envia requisição para finalizar o experimento
                                 auto request = std::make_shared<std_srvs::srv::Trigger::Request>();
