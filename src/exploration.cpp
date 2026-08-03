@@ -583,22 +583,22 @@ class ExplorationNode : public rclcpp::Node
                             }
                             RCLCPP_INFO(this->get_logger(), "Distância percorrida: %.d m", static_cast<int>(dist));
 
-                            std::ofstream file("src/bvp_navigation/test/results/trajetoria.txt");
+                            std::ofstream file("src/bvp_navigation/test/results/last_experiment/trajetoria.txt");
                             if (file.is_open()) {
                                 for (const auto &point : trajetoria) {
                                     file << point.first << "," << point.second << "\n";
                                 }
                                 file.close();
-                                RCLCPP_INFO(this->get_logger(), "Trajetória salva em src/bvp_navigation/test/results/trajetoria.txt");
+                                RCLCPP_INFO(this->get_logger(), "Trajetória salva em src/bvp_navigation/test/results/last_experiment/trajetoria.txt");
                             }
 
-                            std::ofstream file2("src/bvp_navigation/test/results/metricas.txt", std::ios::app);
+                            std::ofstream file2("src/bvp_navigation/test/results/last_experiment/metricas.txt", std::ios::app);
                             if (file2.is_open()) {
                                 file2 << static_cast<int>(finish_time_ - start_time_) << "," << static_cast<int>(dist) << "\n";
                                 file2.close();
 
                                 RCLCPP_INFO(this->get_logger(),
-                                            "Métricas adicionadas em src/bvp_navigation/test/results/metricas.txt");
+                                            "Métricas adicionadas em src/bvp_navigation/test/results/last_experiment/metricas.txt");
                             } else{
                                 RCLCPP_ERROR(this->get_logger(),
                                             "Não foi possível abrir o arquivo.");
