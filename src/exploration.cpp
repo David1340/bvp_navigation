@@ -147,6 +147,7 @@ class ExplorationNode : public rclcpp::Node
             gs_max_time_s_ = this->declare_parameter("gs_max_time_s", 0.18);
             gs_iter_chunk_ = this->declare_parameter("gs_iter_chunk", 200);
             gs_tol_ = this->declare_parameter("gs_tol", 1e-30);
+            reachable_check_period_s_ = this->declare_parameter("reachable_check_period_s", 1.0);
             experiment_service = this->declare_parameter("experiment_service", false);
             if (working_grid_resolution_ <= 0.0) {
                 RCLCPP_WARN(this->get_logger(), "working_grid_resolution <= 0.0. Using map native resolution.");
@@ -156,6 +157,15 @@ class ExplorationNode : public rclcpp::Node
                 RCLCPP_WARN(this->get_logger(), "gs_max_time_s is too high, setting to 0.18");
 
             }
+            if (reachable_check_period_s_ <= 0.0) {
+                reachable_check_period_s_ = 1.0;
+                RCLCPP_WARN(this->get_logger(), "reachable_check_period_s <= 0.0, setting to 1.0s");
+            }
+
+            constexpr double kCmdVelPeriodS = 0.05;
+            reachable_check_every_n_calls_ = std::max<int>(
+                1, static_cast<int>(std::lround(reachable_check_period_s_ / kCmdVelPeriodS)));
+            reachable_check_counter_ = reachable_check_every_n_calls_;
             RCLCPP_INFO(this->get_logger(), "Parameters:\n"
                                             "linear_max_velocity = %.4f,\n"
                                             "angular_max_velocity = %.4f,\n" 
@@ -170,10 +180,12 @@ class ExplorationNode : public rclcpp::Node
                                             "working_grid_resolution = %.4f.\n"
                                             "gs_max_time_s = %.4f.\n"
                                             "gs_iter_chunk = %d.\n"
-                                            "gs_tol = %.3e.\n",
+                                            "gs_tol = %.3e.\n"
+                                            "reachable_check_period_s = %.3f (a cada %d callbacks).\n",
                                             Vmax_, Wmax_, k_, time_scan_expiration_, trust_range_, theta_, ep_, threshold_gradient,
                                             solver_type_.c_str(), publish_mapa_bvp_ ? "true" : "false", working_grid_resolution_,
-                                            gs_max_time_s_, gs_iter_chunk_, gs_tol_);
+                                            gs_max_time_s_, gs_iter_chunk_, gs_tol_,
+                                            reachable_check_period_s_, reachable_check_every_n_calls_);
             std::this_thread::sleep_for(std::chrono::seconds(3));
 
             tf_buffer_ = std::make_shared<tf2_ros::Buffer>(this->get_clock());
@@ -213,6 +225,7 @@ class ExplorationNode : public rclcpp::Node
         }
 
     private:
+
         void scanCallback(const sensor_msgs::msg::LaserScan::SharedPtr msg)
         {
             Eigen::MatrixXi map_scan_local;
@@ -545,6 +558,7 @@ class ExplorationNode : public rclcpp::Node
 
                 Eigen::MatrixXd U_local;
                 std::vector<std::pair<int,int>> pdes_local;
+                Eigen::MatrixXi map_bvp_local;
                 std::vector<double> origin_map_bpv_local;
                 double resolution_local = 0.0;
                 {
@@ -552,20 +566,30 @@ class ExplorationNode : public rclcpp::Node
                     pose_ = std::vector<double>{x, y, yaw};
                     U_local = U;
                     pdes_local = Pdes_;
+                    map_bvp_local = map_BVP_;
                     origin_map_bpv_local = originMap_BPV_;
                     resolution_local = resolution_;
                 }
 
-                if(U_local.size() > 0 && !pdes_local.empty() && origin_map_bpv_local.size() == 2 && resolution_local > 0.0){
+                if(U_local.size() > 0 && !pdes_local.empty() && origin_map_bpv_local.size() == 2 && resolution_local > 0.0 && map_bvp_local.size() > 0){
                     auto msg_cmd_vel = geometry_msgs::msg::Twist();
                     double px = (pose_[0] - origin_map_bpv_local[0]) / resolution_local;
                     double py = (pose_[1] - origin_map_bpv_local[1]) / resolution_local;
                     trajetoria.emplace_back(pose_[0], pose_[1]);
                     std::vector<double> grad = bilinearGradient(U_local, px, py);
 
+                    if (reachable_check_counter_ >= reachable_check_every_n_calls_) {
+                        last_has_reachable_destination_ =
+                            hasReachableDestinationFromPose(map_bvp_local, pdes_local, px, py);
+                        reachable_check_counter_ = 0;
+                    }
+                    reachable_check_counter_++;
+                    const bool has_reachable_destination = last_has_reachable_destination_;
+
                     const double norm = std::hypot(grad[0], grad[1]);
-                    RCLCPP_DEBUG(this->get_logger(), "norma do gradiente: %.3e",norm);
-                    if(norm < threshold_gradient){
+                    RCLCPP_DEBUG(this->get_logger(), "norma do gradiente: %.3e, destino alcancavel: %s",
+                                 norm, has_reachable_destination ? "true" : "false");
+                    if(norm <= threshold_gradient || !has_reachable_destination){
                         {
                             std::lock_guard<std::mutex> lock(map_mutex_);
                             new_map_ = true;
@@ -573,7 +597,10 @@ class ExplorationNode : public rclcpp::Node
                         if(!finished_) {
                             finished_ = true; 
                             finish_time_ = this->now().seconds();
-                            RCLCPP_WARN(this->get_logger(), "Gradiente nulo (%.1e < %.1e), não há  mais fronteiras alcançáveis a partir da posição atual.", norm, threshold_gradient);
+                            if(norm <= threshold_gradient){
+                                RCLCPP_WARN(this->get_logger(), "Gradiente nulo (%.1e <= %.1e), não há fronteiras alcançáveis a partir da posição atual.", norm, threshold_gradient);
+                            }
+
                             RCLCPP_INFO(this->get_logger(), "Missão concluída em %d s", static_cast<int>(finish_time_ - start_time_));
                             double dist = 0.0;
                             for(size_t i = 1; i < trajetoria.size(); ++i){
@@ -689,6 +716,10 @@ class ExplorationNode : public rclcpp::Node
     double gs_max_time_s_;
     int gs_iter_chunk_;
     double gs_tol_;
+    double reachable_check_period_s_;
+    int reachable_check_every_n_calls_ = 20;
+    int reachable_check_counter_ = 20;
+    bool last_has_reachable_destination_ = true;
     bool U_converged_ = true;
     double trust_range_;
     std::vector<std::pair<int,int>> Pdes_;
