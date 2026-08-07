@@ -575,6 +575,8 @@ class ExplorationNode : public rclcpp::Node
                     auto msg_cmd_vel = geometry_msgs::msg::Twist();
                     double px = (pose_[0] - origin_map_bpv_local[0]) / resolution_local;
                     double py = (pose_[1] - origin_map_bpv_local[1]) / resolution_local;
+                    int px_int = static_cast<int>(std::round(px));
+                    int py_int = static_cast<int>(std::round(py));
                     trajetoria.emplace_back(pose_[0], pose_[1]);
                     std::vector<double> grad = bilinearGradient(U_local, px, py);
 
@@ -589,7 +591,7 @@ class ExplorationNode : public rclcpp::Node
                     const double norm = std::hypot(grad[0], grad[1]);
                     RCLCPP_DEBUG(this->get_logger(), "norma do gradiente: %.3e, destino alcancavel: %s",
                                  norm, has_reachable_destination ? "true" : "false");
-                    if(norm <= threshold_gradient || !has_reachable_destination){
+                    if((norm <= threshold_gradient && U_local(py_int, px_int) != -1.0) || !has_reachable_destination){
                         {
                             std::lock_guard<std::mutex> lock(map_mutex_);
                             new_map_ = true;
@@ -640,6 +642,11 @@ class ExplorationNode : public rclcpp::Node
                         }
 
                         msg_cmd_vel.linear.x = 0.0;
+                        msg_cmd_vel.angular.z = 0.0;
+                        cmd_vel_pub_->publish(msg_cmd_vel);
+                        return;
+                    }else if((norm <= threshold_gradient) && U_local(py_int, px_int) == -1.0){
+                        msg_cmd_vel.linear.x = 0.5*Vmax_;
                         msg_cmd_vel.angular.z = 0.0;
                         cmd_vel_pub_->publish(msg_cmd_vel);
                         return;
