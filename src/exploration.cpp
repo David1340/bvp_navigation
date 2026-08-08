@@ -571,6 +571,50 @@ class ExplorationNode : public rclcpp::Node
                     resolution_local = resolution_;
                 }
 
+                auto finalize_mission = [&]() {
+                    if (finished_) {
+                        return;
+                    }
+
+                    finished_ = true;
+                    finish_time_ = this->now().seconds();
+
+                    RCLCPP_INFO(this->get_logger(), "Missão concluída em %d s", static_cast<int>(finish_time_ - start_time_));
+                    double dist = 0.0;
+                    for(size_t i = 1; i < trajetoria.size(); ++i){
+                        const double dx = trajetoria[i].first - trajetoria[i-1].first;
+                        const double dy = trajetoria[i].second - trajetoria[i-1].second;
+                        dist += std::hypot(dx, dy);
+                    }
+                    RCLCPP_INFO(this->get_logger(), "Distância percorrida: %.d m", static_cast<int>(dist));
+
+                    std::ofstream file("src/bvp_navigation/test/results/last_experiment/trajetoria.txt");
+                    if (file.is_open()) {
+                        for (const auto &point : trajetoria) {
+                            file << point.first << "," << point.second << "\n";
+                        }
+                        file.close();
+                        RCLCPP_INFO(this->get_logger(), "Trajetória salva em src/bvp_navigation/test/results/last_experiment/trajetoria.txt");
+                    }
+
+                    std::ofstream file2("src/bvp_navigation/test/results/last_experiment/metricas.txt", std::ios::app);
+                    if (file2.is_open()) {
+                        file2 << static_cast<int>(finish_time_ - start_time_) << "," << static_cast<int>(dist) << "\n";
+                        file2.close();
+
+                        RCLCPP_INFO(this->get_logger(),
+                                    "Métricas adicionadas em src/bvp_navigation/test/results/last_experiment/metricas.txt");
+                    } else{
+                        RCLCPP_ERROR(this->get_logger(),
+                                    "Não foi possível abrir o arquivo.");
+                    }
+
+                    if(experiment_service){
+                        auto request = std::make_shared<std_srvs::srv::Trigger::Request>();
+                        client_->async_send_request(request);
+                    }
+                };
+
                 if(U_local.size() > 0 && !pdes_local.empty() && origin_map_bpv_local.size() == 2 && resolution_local > 0.0 && map_bvp_local.size() > 0){
                     auto msg_cmd_vel = geometry_msgs::msg::Twist();
                     double px = (pose_[0] - origin_map_bpv_local[0]) / resolution_local;
@@ -587,65 +631,47 @@ class ExplorationNode : public rclcpp::Node
                     }
                     reachable_check_counter_++;
                     const bool has_reachable_destination = last_has_reachable_destination_;
+                    const double now_s = this->now().seconds();
+                    constexpr double kZeroGradientTimeoutS = 10.0;
 
                     const double norm = std::hypot(grad[0], grad[1]);
                     RCLCPP_DEBUG(this->get_logger(), "norma do gradiente: %.3e, destino alcancavel: %s",
                                  norm, has_reachable_destination ? "true" : "false");
-                    if((norm <= threshold_gradient && U_local(py_int, px_int) != -1.0) || !has_reachable_destination){
+                    if(!has_reachable_destination){
                         {
                             std::lock_guard<std::mutex> lock(map_mutex_);
                             new_map_ = true;
                         }
-                        if(!finished_) {
-                            finished_ = true; 
-                            finish_time_ = this->now().seconds();
-                            if(norm <= threshold_gradient){
-                                RCLCPP_WARN(this->get_logger(), "Gradiente nulo (%.1e <= %.1e), não há fronteiras alcançáveis a partir da posição atual.", norm, threshold_gradient);
-                            }
+                        msg_cmd_vel.linear.x = 0.0;
+                        msg_cmd_vel.angular.z = 0.0;
+                        cmd_vel_pub_->publish(msg_cmd_vel);
+                        finalize_mission();
+                        return;
+                    }
 
-                            RCLCPP_INFO(this->get_logger(), "Missão concluída em %d s", static_cast<int>(finish_time_ - start_time_));
-                            double dist = 0.0;
-                            for(size_t i = 1; i < trajetoria.size(); ++i){
-                                const double dx = trajetoria[i].first - trajetoria[i-1].first;
-                                const double dy = trajetoria[i].second - trajetoria[i-1].second;
-                                dist += std::hypot(dx, dy);
-                            }
-                            RCLCPP_INFO(this->get_logger(), "Distância percorrida: %.d m", static_cast<int>(dist));
-
-                            std::ofstream file("src/bvp_navigation/test/results/last_experiment/trajetoria.txt");
-                            if (file.is_open()) {
-                                for (const auto &point : trajetoria) {
-                                    file << point.first << "," << point.second << "\n";
-                                }
-                                file.close();
-                                RCLCPP_INFO(this->get_logger(), "Trajetória salva em src/bvp_navigation/test/results/last_experiment/trajetoria.txt");
-                            }
-
-                            std::ofstream file2("src/bvp_navigation/test/results/last_experiment/metricas.txt", std::ios::app);
-                            if (file2.is_open()) {
-                                file2 << static_cast<int>(finish_time_ - start_time_) << "," << static_cast<int>(dist) << "\n";
-                                file2.close();
-
-                                RCLCPP_INFO(this->get_logger(),
-                                            "Métricas adicionadas em src/bvp_navigation/test/results/last_experiment/metricas.txt");
-                            } else{
-                                RCLCPP_ERROR(this->get_logger(),
-                                            "Não foi possível abrir o arquivo.");
-                            }
-
-                            if(experiment_service){
-                                // Envia requisição para finalizar o experimento
-                                auto request = std::make_shared<std_srvs::srv::Trigger::Request>();
-                                client_->async_send_request(request);
-                            }
-                            
+                    if((norm <= threshold_gradient) && U_local(py_int, px_int) != -1.0){
+                        if (!zero_gradient_timeout_active_) {
+                            zero_gradient_timeout_active_ = true;
+                            zero_gradient_timeout_start_ = now_s;
+                            RCLCPP_WARN(this->get_logger(),
+                                        "Gradiente nulo (%.1e <= %.1e). Aguardando até 10 s antes de encerrar.",
+                                        norm, threshold_gradient);
                         }
 
                         msg_cmd_vel.linear.x = 0.0;
                         msg_cmd_vel.angular.z = 0.0;
                         cmd_vel_pub_->publish(msg_cmd_vel);
+
+                        if ((now_s - zero_gradient_timeout_start_) >= kZeroGradientTimeoutS) {
+                            finalize_mission();
+                        }
+
                         return;
-                    }else if((norm <= threshold_gradient) && U_local(py_int, px_int) == -1.0){
+                    }
+
+                    zero_gradient_timeout_active_ = false;
+
+                    if((norm <= threshold_gradient) && U_local(py_int, px_int) == -1.0){
                         msg_cmd_vel.linear.x = 0.5*Vmax_;
                         msg_cmd_vel.angular.z = 0.0;
                         cmd_vel_pub_->publish(msg_cmd_vel);
@@ -734,6 +760,8 @@ class ExplorationNode : public rclcpp::Node
     double threshold_gradient;
     bool started_ = false;
     bool finished_ = false;
+    bool zero_gradient_timeout_active_ = false;
+    double zero_gradient_timeout_start_ = 0.0;
     double start_time_;
     double finish_time_;
     std::vector<std::pair<double,double>> trajetoria;
