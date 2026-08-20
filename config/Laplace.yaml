@@ -17,14 +17,15 @@ exploration_BVP:
   ros__parameters:
     linear_max_velocity: 0.2457 
     angular_max_velocity: 3.7655 
-    time_scan_expiration: 1.0
+    time_scan_expiration: 10.0
     trust_range: 0.6
     working_grid_resolution: 0.2
     solver_type: "Gauss-Seidel" #Gauss-Seidel or One-shot
     publish_mapa_bvp: true
-    threshold_gradient: 1e-30
+    threshold_gradient: 0.0
     # Additional parameters for Gauss-Seidel solver
     gs_max_time_s: 0.18
     gs_iter_chunk: 50
-    gs_tol: 1e-50
+    gs_tol: 0.0
     experiment_service: true
+    reachable_check_period_s: 10.0
