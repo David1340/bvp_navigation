@@ -1,3 +1,4 @@
 *.csv
 *.png
 *test/results/*
+AGENTS.md

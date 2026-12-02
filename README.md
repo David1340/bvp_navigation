@@ -21,6 +21,27 @@ Unlike purely local reactive methods, the field is computed over the entire avai
 
 The package is structured for use with ROS 2 maps and TF, and augments the static map with recent laser observations before solving the BVP.
 
+## Boundary Value Problem (BVP)
+
+The Boundary Value Problem used in this package is:
+
+$$
+\begin{cases}
+\nabla^2 U(q) + \epsilon \vec{v} \cdot \nabla U(q) - \beta(q)^2 U(q) = 0, & q \in \Omega; \\[4pt]
+U(q) = -1, & q \in \partial \Omega_g; \\[4pt]
+
+U(q) = 0, & q \in \partial \Omega_o.
+\end{cases}
+$$
+
+with $q = (x,y)$, $\Omega$ is the navigable region, $\partial \Omega_g$ is the goal regions, $\partial \Omega_o$ is the obstacle regions and $\vec{v} = [\cos(\theta), \sin(\theta)]$.
+
+- With $\epsilon = 0$ and $\beta^2 = 0$, the equation reduces to Laplace Equation.
+
+- With $\epsilon \neq 0$ and $\beta^2 = 0$, the BVP reduces to oriented BVP.
+
+- With $\epsilon = 0$ and $\beta^2 \neq 0$, the equation reduces to Homogeneous Screened Poisson (HSP).
+
 ## Features
 
 - BVP-based potential field solver implemented in C++ with Eigen sparse linear algebra.
