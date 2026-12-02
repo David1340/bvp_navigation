@@ -8,16 +8,6 @@
 #include <cstdint>
 #include <algorithm>
 
-
-inline int count_zero_neighbors(const Eigen::MatrixXi& mat, int j, int i){
-    int Nc = 0; 
-    if (mat(j+1,i) == 0) { Nc++; }
-    if (mat(j-1,i) == 0) { Nc++; }
-    if (mat(j,i+1) == 0) { Nc++; }
-    if (mat(j,i-1) == 0) { Nc++; }
-    return Nc;
-}
-
 inline void normalize2D(double& x, double& y)
 {
     double norm = std::hypot(x, y);

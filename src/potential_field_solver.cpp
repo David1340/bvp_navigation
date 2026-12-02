@@ -111,9 +111,6 @@ Eigen::MatrixXd BVP(Eigen::MatrixXi& map, std::vector<std::pair<int,int>> Pdes,
     std::vector<int> JA;
     std::vector<int> IA;
     std::vector<double> VA;
-    std::vector<int> JB;
-    std::vector<int> IB;
-    std::vector<double> VB;
     double vx = std::cos(theta);
     double vy = std::sin(theta);
     double Umax = 0.0;
@@ -165,7 +162,6 @@ Eigen::MatrixXd BVP(Eigen::MatrixXi& map, std::vector<std::pair<int,int>> Pdes,
     }
     A.setFromTriplets(tripletsA.begin(), tripletsA.end());
 
-    std::vector<int> indices_desejados;
     for(size_t cont = 0; cont < Pdes.size(); cont ++){
         int idc_desejado = map_indices(Pdes[cont].second,Pdes[cont].first);
         if(map_bordered(Pdes[cont].second,Pdes[cont].first) == 1){
@@ -182,7 +178,6 @@ Eigen::MatrixXd BVP(Eigen::MatrixXi& map, std::vector<std::pair<int,int>> Pdes,
     I.setIdentity();                        // identidade esparsa
     Eigen::SparseMatrix<double> M(N,N);
     M = I - A;
-    Eigen::SparseMatrix<double> diff = M - Eigen::SparseMatrix<double>(M.transpose());
 
     //Solucao do Sistema Mx = b (x = Ax + b)
     Eigen::SparseLU<Eigen::SparseMatrix<double>> solver;
