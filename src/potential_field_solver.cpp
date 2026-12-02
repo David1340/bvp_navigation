@@ -3,16 +3,41 @@
 #include <iostream>
 
 
+std::pair<std::vector<std::pair<int,int>>, Eigen::MatrixXi> domain(
+    const Eigen::MatrixXi& mat)
+{   
+    std::vector<std::pair<int,int>> indices;
+    Eigen::MatrixXi map_indices = Eigen::MatrixXi::Constant(mat.rows(), mat.cols(), -1); // -1: fora do sistema
+    auto livre = [&mat](int j, int i){
+        return j >= 0 && j < mat.rows() && i >= 0 && i < mat.cols() && mat(j,i) == 1;
+    };
+    int cont  = 0;
+    // Percorre também a borda, para que todo vizinho de célula livre tenha índice
+    for (int j = 0; j < mat.rows(); ++j){
+        for (int i = 0; i < mat.cols(); ++i){
+            if (livre(j,i) || livre(j-1,i) || livre(j+1,i) || livre(j,i-1) || livre(j,i+1)){
+                indices.push_back({j, i});
+                map_indices(j,i) = cont;
+                cont ++;
+            }
+            
+        }
+    }
+    return {indices, map_indices};
+}
+
 bool BVP_GS(Eigen::MatrixXi& map, Eigen::MatrixXd& U, std::vector<std::pair<int,int>> Pdes, 
     double k_, const double ep, const double theta, int max_iter, double tol){
     double vx = std::cos(theta);
     double vy = std::sin(theta); 
     Eigen::MatrixXd Pdes_mask = Eigen::MatrixXd::Zero(map.rows(), map.cols());
+    double Umax = 0.0;
+    double Umin = -1.0;
     
     for(const auto& p : Pdes){
         if(map(p.second,p.first) == 1){
            Pdes_mask(p.second, p.first) = 1;
-            U(p.second,p.first) = -1; 
+            U(p.second,p.first) = Umin; 
         }
         
     }
@@ -20,88 +45,21 @@ bool BVP_GS(Eigen::MatrixXi& map, Eigen::MatrixXd& U, std::vector<std::pair<int,
     for(int j = 0; j < map.rows(); j ++){
         for(int i = 0; i < map.cols(); i ++){
             if(map(j,i) == 0){
-                U(j,i) = 0.0;
-            }else if(i > 0 && i < map.cols() - 1 && j > 0 && j < map.rows() - 1){
-                int Nc = count_zero_neighbors(map,j,i);
-                if(Nc == 1){
-                    const bool has_left2 = (i >= 2);
-                    const bool has_right2 = (i + 2 < map.cols());
-                    const bool has_down2 = (j >= 2);
-                    const bool has_up2 = (j + 2 < map.rows());
-
-                    const bool horizontal_corridor =
-                        (has_right2 && (map(j,i+2) == 0 && map(j,i-1) == 0 && map(j,i+1) == 1)) ||
-                        (has_left2 && (map(j,i-2) == 0 && map(j,i+1) == 0 && map(j,i-1) == 1));
-
-                    const bool vertical_corridor =
-                        (has_up2 && (map(j+2,i) == 0 && map(j-1,i) == 0 && map(j+1,i) == 1)) ||
-                        (has_down2 && (map(j-2,i) == 0 && map(j+1,i) == 0 && map(j-1,i) == 1));
-
-                    if((j == 0) || (j ==  map.rows() )){
-                        U(j,i) = 0;
-                    }else if((i == 0) || (i ==  map.cols() )){
-                        U(j,i) = 0;
-                    }else if(horizontal_corridor){
-                       //não faz nada, pois é corredor
-                    }else if(vertical_corridor){
-                        //não faz nada, pois é corredor
-                    }else{
-                        U(j,i) = 0;
-                    }              
-                }else if(Nc == 3){
-                    U(j,i) = 0;
-                }else if(Nc == 2 && (map(j-1,i) != map(j+1,i))){ //não é corredor
-                    U(j,i) = 0;
-                }
+                U(j,i) = Umax;
             }
         }
     }
 
-    struct UpdateCell {
-        int j;
-        int i;
-        int mode;
-    };
 
-    // mode: 0 -> standard update, 1 -> horizontal (left/right), 2 -> vertical (up/down)
-    std::vector<UpdateCell> update_cells;
-    update_cells.reserve(static_cast<size_t>(map.rows() * map.cols() / 2)); //chute
+    // Toda célula navegável é atualizada, exceto os destinos (valor fixo Umin).
+    // O contorno (Umax) fica nos obstáculos e fora do mapa, como em BVP().
+    std::vector<std::pair<int,int>> update_cells; //(j,i) em U_bordered
+    update_cells.reserve(static_cast<size_t>(map.size()));
 
-    for(int j = 1; j < map.rows() - 1; j ++){
-        for(int i = 1; i < map.cols() - 1; i ++){
-            if(map(j,i) == 0 || Pdes_mask(j,i) == 1){
-                continue;
-            }
-
-            int Nc = count_zero_neighbors(map,j,i);
-            if(Nc == 0){
-                update_cells.push_back({j, i, 0});
-            }else if(Nc == 1){
-                bool use_standard = false;
-
-                if((j < map.rows() - 2) && (j > 2)){
-                    if((map(j+2,i) == 0 && map(j-1,i) == 0) ||
-                       (map(j-2,i) == 0 && map(j+1,i) == 0)){
-                        use_standard = true;
-                    }
-                }
-
-                if((i < map.cols() - 2) && (i > 2)){
-                    if((map(j,i+2) == 0 && map(j,i-1) == 0) ||
-                       (map(j,i-2) == 0 && map(j,i+1) == 0)){
-                        use_standard = true;
-                    }
-                }
-
-                if(use_standard){
-                    update_cells.push_back({j, i, 0});
-                }
-            }else if(Nc == 2){
-                if(map(j-1,i) == 0 && map(j+1,i) == 0){
-                    update_cells.push_back({j, i, 1});
-                }else if(map(j,i-1) == 0 && map(j,i+1) == 0){
-                    update_cells.push_back({j, i, 2});
-                }
+    for(int j = 0; j < map.rows(); j ++){
+        for(int i = 0; i < map.cols(); i ++){
+            if(map(j,i) == 1 && Pdes_mask(j,i) == 0){
+                update_cells.push_back({j + 1, i + 1});
             }
         }
     }
@@ -111,24 +69,20 @@ bool BVP_GS(Eigen::MatrixXi& map, Eigen::MatrixXd& U, std::vector<std::pair<int,
         return true;
     }
 
+    //Coloca bordas com Umax ao redor de U
+    Eigen::MatrixXd U_bordered = Eigen::MatrixXd::Constant(U.rows() + 2, U.cols() + 2, Umax);
+    U_bordered.block(1,1,U.rows(),U.cols()) = U;
+
     for(cont = 0; cont < max_iter; cont ++){
         double diff_sq = 0.0;
 
-        for(const auto& cell : update_cells){
-            const int j = cell.j;
-            const int i = cell.i;
-            const double prev_val = U(j,i);
+        for(const auto& [j, i] : update_cells){
+            const double prev_val = U_bordered(j,i);
 
-            if(cell.mode == 0){
-                U(j,i) = k_*((0.25 + vy*ep/8)*U(j+1,i) + (0.25 - vy*ep/8)*U(j-1,i) +
-                             (0.25 + vx*ep/8)*U(j,i+1) + (0.25 - vx*ep/8)*U(j,i-1));
-            }else if(cell.mode == 1){
-                U(j,i) = k_*(0.5*U(j,i+1) + 0.5*U(j,i-1));
-            }else if(cell.mode == 2){
-                U(j,i) = k_*(0.5*U(j+1,i) + 0.5*U(j-1,i));
-            }
+            U_bordered(j,i) = k_*((0.25 + vy*ep/8)*U_bordered(j+1,i) + (0.25 - vy*ep/8)*U_bordered(j-1,i) +
+                                  (0.25 + vx*ep/8)*U_bordered(j,i+1) + (0.25 - vx*ep/8)*U_bordered(j,i-1));
 
-            const double delta = U(j,i) - prev_val;
+            const double delta = U_bordered(j,i) - prev_val;
             diff_sq += delta * delta;
         }
 
@@ -139,6 +93,7 @@ bool BVP_GS(Eigen::MatrixXi& map, Eigen::MatrixXd& U, std::vector<std::pair<int,
             break;
         }
     }
+    U = U_bordered.block(1,1,U.rows(),U.cols()); //remove as bordas
     //std::cout << "Converged in " << cont << " iterations." << std::endl;
     bool converged = (cont < max_iter);
     return converged;
@@ -161,6 +116,8 @@ Eigen::MatrixXd BVP(Eigen::MatrixXi& map, std::vector<std::pair<int,int>> Pdes,
     std::vector<double> VB;
     double vx = std::cos(theta);
     double vy = std::sin(theta);
+    double Umax = 0.0;
+    double Umin = -1.0;
     
     //Coloca bordas de zeros ao redor do mapa
     Eigen::MatrixXi map_bordered = Eigen::MatrixXi::Zero(map.rows() + 2, map.cols() + 2);
@@ -172,59 +129,35 @@ Eigen::MatrixXd BVP(Eigen::MatrixXi& map, std::vector<std::pair<int,int>> Pdes,
         Pdes[cont].second += 1;
     }
     
-    //Construcao de JA,IA,VA,JB,IB,VB
-    auto [indices, map_indices] = nonzero(map_bordered);
+    //Construcao de JA,IA,VA
+    auto [indices, map_indices] = domain(map_bordered);
 
     const int N = indices.size();
+    Eigen::VectorXd b = Eigen::VectorXd::Zero(N);  // vetor nulo
     for (auto& [j, i] : indices){
-        int Nc = count_zero_neighbors(map_bordered,j,i);
         int idc = map_indices(j,i);
         int idcn;
 
-        if(Nc == 0){ //interior do dominio
-            if(map_indices(j+1,i) != -1) {
-                idcn = map_indices(j+1,i); JA.emplace_back(idc); IA.emplace_back(idcn); 
-                VA.emplace_back(k(j,i)*(0.25 + vy*ep/8));}
-            if(map_indices(j-1,i) != -1) {
-                idcn = map_indices(j-1,i); 
-                JA.emplace_back(idc); 
-                IA.emplace_back(idcn); 
-                VA.emplace_back(k(j,i)*(0.25 - vy*ep/8));}
-            if(map_indices(j,i+1) != -1) {
-                idcn = map_indices(j,i+1); JA.emplace_back(idc); IA.emplace_back(idcn); 
-                VA.emplace_back(k(j,i)*(0.25 + vx*ep/8));}
-            if(map_indices(j,i-1) != -1) {
-                idcn = map_indices(j,i-1); JA.emplace_back(idc); IA.emplace_back(idcn); VA.emplace_back(k(j,i)*(0.25 - vx*ep/8));}
+        if(map_bordered(j,i) == 1){ //interior do dominio
+
+            idcn = map_indices(j+1,i); JA.emplace_back(idc); IA.emplace_back(idcn); 
+            VA.emplace_back(k(j,i)*(0.25 + vy*ep/8));
+
+            idcn = map_indices(j-1,i); JA.emplace_back(idc); IA.emplace_back(idcn); 
+            VA.emplace_back(k(j,i)*(0.25 - vy*ep/8));
+
+            idcn = map_indices(j,i+1); JA.emplace_back(idc); IA.emplace_back(idcn); 
+            VA.emplace_back(k(j,i)*(0.25 + vx*ep/8));
+
+            idcn = map_indices(j,i-1); JA.emplace_back(idc); IA.emplace_back(idcn); 
+            VA.emplace_back(k(j,i)*(0.25 - vx*ep/8));
 
         }else{ //contorno
-            if(Nc == 1){//Dirchlet u = 0
-                if(map_indices(j+1,i) == -1) {idcn = map_indices(j-1,i); JB.emplace_back(idc); IB.emplace_back(idcn); VB.emplace_back(0);}
-                if(map_indices(j-1,i) == -1) {idcn = map_indices(j+1,i); JB.emplace_back(idc); IB.emplace_back(idcn); VB.emplace_back(0);}
-                if(map_indices(j,i+1) == -1) {idcn = map_indices(j,i-1); JB.emplace_back(idc); IB.emplace_back(idcn); VB.emplace_back(0);}
-                if(map_indices(j,i-1) == -1) {idcn = map_indices(j,i+1); JB.emplace_back(idc); IB.emplace_back(idcn); VB.emplace_back(0);}
-            }else if(Nc == 2){
-                if(map_indices(j-1,i) == -1 && map_indices(j+1,i) == -1){ // Aplico a equacao 1D como se estivesse no interior do dominio
-                    idcn = map_indices(j,i+1); JB.emplace_back(idc); IB.emplace_back(idcn); VB.emplace_back(k(j,i)*0.5);
-                    idcn = map_indices(j,i-1); JB.emplace_back(idc); IB.emplace_back(idcn); VB.emplace_back(k(j,i)*0.5);
-                }else if(map_indices(j,i-1) == -1 && map_indices(j,i+1) == -1){ // Aplico a equacao 1D como se estivesse no interior do dominio
-                    idcn = map_indices(j+1,i); JB.emplace_back(idc); IB.emplace_back(idcn); VB.emplace_back(k(j,i)*0.5);
-                    idcn = map_indices(j-1,i); JB.emplace_back(idc); IB.emplace_back(idcn); VB.emplace_back(k(j,i)*0.5);
-                }else{ //Contorno
-                    if(map_indices(j+1,i) == -1) {idcn = map_indices(j-1,i); JB.emplace_back(idc); IB.emplace_back(idcn); VB.emplace_back(0);}
-                    if(map_indices(j-1,i) == -1) {idcn = map_indices(j+1,i); JB.emplace_back(idc); IB.emplace_back(idcn); VB.emplace_back(0);}
-                    if(map_indices(j,i+1) == -1) {idcn = map_indices(j,i-1); JB.emplace_back(idc); IB.emplace_back(idcn); VB.emplace_back(0);}
-                    if(map_indices(j,i-1) == -1) {idcn = map_indices(j,i+1); JB.emplace_back(idc); IB.emplace_back(idcn); VB.emplace_back(0);}
-                }
-            }else{
-                if(map_indices(j+1,i) != -1) {idcn = map_indices(j+1,i); JB.emplace_back(idc); IB.emplace_back(idcn); VB.emplace_back(1);}
-                if(map_indices(j-1,i) != -1) {idcn = map_indices(j-1,i); JB.emplace_back(idc); IB.emplace_back(idcn); VB.emplace_back(1);}
-                if(map_indices(j,i+1) != -1) {idcn = map_indices(j,i+1); JB.emplace_back(idc); IB.emplace_back(idcn); VB.emplace_back(1);}
-                if(map_indices(j,i-1) != -1) {idcn = map_indices(j,i-1); JB.emplace_back(idc); IB.emplace_back(idcn); VB.emplace_back(1);}
-            }
+            b(idc) = Umax;
         }
     }
 
-    //Criando a matrix A
+    //Criando a matrix A e prenchendo b
     std::vector<Eigen::Triplet<double>> tripletsA; //(J,I,Value)
     Eigen::SparseMatrix<double> A(N, N);
     for (size_t cont = 0; cont < JA.size(); cont++){
@@ -232,37 +165,26 @@ Eigen::MatrixXd BVP(Eigen::MatrixXi& map, std::vector<std::pair<int,int>> Pdes,
     }
     A.setFromTriplets(tripletsA.begin(), tripletsA.end());
 
-    //Criando a matrix B
-    std::vector<Eigen::Triplet<double>> tripletsB; //(J,I,Value)
-    Eigen::SparseMatrix<double> B(N, N);
-    for (size_t cont = 0; cont < JB.size(); cont++){
-        tripletsB.emplace_back(JB[cont], IB[cont], VB[cont]);
-    }
-    B.setFromTriplets(tripletsB.begin(), tripletsB.end());
-
-
-    Eigen::VectorXd b = Eigen::VectorXd::Zero(N);  // vetor nulo
     std::vector<int> indices_desejados;
     for(size_t cont = 0; cont < Pdes.size(); cont ++){
         int idc_desejado = map_indices(Pdes[cont].second,Pdes[cont].first);
         if(map_bordered(Pdes[cont].second,Pdes[cont].first) == 1){
             A.row(idc_desejado) *= 0.0;
-            B.row(idc_desejado) *= 0.0;
-            b[idc_desejado] = -1.0;
+
+            b[idc_desejado] = Umin;
         }
         
     }
 
     A.prune(0.0);  // limpa os zeros da estrutura
-    B.prune(0.0);  // limpa os zeros da estrutura
 
     Eigen::SparseMatrix<double>  I(N,N);
     I.setIdentity();                        // identidade esparsa
     Eigen::SparseMatrix<double> M(N,N);
-    M = I - A - B;
+    M = I - A;
     Eigen::SparseMatrix<double> diff = M - Eigen::SparseMatrix<double>(M.transpose());
 
-    //Solucao do Sistema Mx = b (x = Ax + Bx + b)
+    //Solucao do Sistema Mx = b (x = Ax + b)
     Eigen::SparseLU<Eigen::SparseMatrix<double>> solver;
     solver.compute(M);
     Eigen::VectorXd x = solver.solve(b);

@@ -94,9 +94,9 @@ int main() {
 
         Eigen::MatrixXd U = Eigen::MatrixXd::Zero(map.rows(), map.cols());
         const auto t0 = std::chrono::high_resolution_clock::now();
-        //U = BVP(map, Pdes, 0.8649, 0.5, -pi/2);
-        bool converged = BVP_GS(map, U, Pdes, 0.8649, 0.5, -pi/2, 5000, 1e-30);
-        std::cout << "Converged: " << std::boolalpha << converged << std::endl;
+        //U = BVP(map, Pdes, 0.8649, 1.0, -pi/2);
+        bool converged = BVP_GS(map, U, Pdes, 0.8649, 1.0, -pi/2, 20000, 0.0);
+        //std::cout << "Converged: " << std::boolalpha << converged << std::endl;
         const auto t1 = std::chrono::high_resolution_clock::now();
         const auto elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(t1 - t0).count();
         std::cout << "Tempo BVP: " << elapsed_ms << " ms" << std::endl;
