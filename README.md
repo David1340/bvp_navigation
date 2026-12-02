@@ -1,13 +1,12 @@
 # BVP Navigation
 
-A ROS 2 package for 2D navigation and frontier-seeking exploration based on Boundary Value Problems (BVPs) over occupancy grids.
+A ROS 2 package for 2D navigation and frontier-based exploration based on Boundary Value Problems (BVPs) over occupancy grids.
 
 This project builds a potential field directly from a grid map, follows the negative gradient of that field, and updates the navigation domain with short-lived obstacles extracted from live laser scans. The package currently provides:
 
 - A goal-driven navigation node for point-to-point motion on a known or SLAM-provided map.
 - An exploration node that treats unknown cells as attractors and drives the robot toward reachable frontiers.
-- A standalone test executable for solving the field offline from a bitmap map.
-- A Python visualization script for inspecting the potential field and the resulting path.
+
 
 ## Introduction
 
@@ -30,8 +29,6 @@ The package is structured for use with ROS 2 maps and TF, and augments the stati
 - Dynamic obstacle insertion from LaserScan data with configurable expiration time.
 - Goal-based navigation through the `navigation` executable.
 - Frontier-style exploration through the `exploration` executable.
-- Offline test workflow from image maps through the `teste` executable.
-- Python plotting utility to visualize the solved potential and vector field.
 
 ## Repository Layout
 
@@ -95,37 +92,7 @@ $$
 \mathbf{g} = [g_x, g_y]
 $$
 
-The controller computes the desired heading from the negative potential gradient field as:
-
-$$
-θ_d = atan2(g_y, g_x)
-$$
-
-and the heading error as:
-
-$$
-θ_e = θ_d - ψ
-$$
-
-For goal-driven navigation, the distance to the goal is:
-
-$$
-d = \sqrt{(x - x_g)^2 + (y - y_g)^2}
-$$
-
-If the gradient is null, the node publishes:
-
-$$
-v_x = 0, \quad \omega_z = 0
-$$
-
-If the robot is still farther than the stopping threshold:
-
-$$
-d > 1.1\,\text{resolution}
-$$
-
-the commanded velocities are:
+The controller computes the desired commanded velocities from the negative potential gradient field as:
 
 $$
 v_x = V_{\max} \tanh(k_v d) \exp\left(-(3θ_e)^4\right)
@@ -140,6 +107,8 @@ with the current hard-coded gains:
 $$
 k_v = 2, \quad k_w = 1
 $$
+
+$V_{max}$ and $W_{max}$ are the the maximum linear and angular velocities, $d$ is the distance from the robot to desired position, $\theta_e$ is the angular error between the robot direction and the descented gradient. 
 
 Otherwise, when the robot is close enough to the goal, the node stops:
 
@@ -172,21 +141,8 @@ Behavior summary:
 3. Solve the BVP toward reachable unknown regions.
 4. Command the robot along the interpolated negative gradient.
 
-This node is intended as an exploration primitive, not a complete exploration stack with task allocation, recovery behaviors, or map coverage bookkeeping.
 
 Controller equations:
-
-The exploration node uses the same gradient-direction computation:
-
-$$
-θ_d = atan2(g_y, g_x)
-$$
-
-$$
-θ_e = θ_d - ψ
-$$
-
-If the interpolated gradient is null, the node publishes:
 
 $$
 v_x = 0, \quad \omega_z = 0
@@ -215,26 +171,6 @@ The remaining twist components are always set to zero:
 $$
 v_y = v_z = \omega_x = \omega_y = 0
 $$
-
-### `teste`
-
-The offline test executable:
-
-- Loads a bitmap map from `test/maps/`.
-- Optionally edits the map directly in code.
-- Solves the potential field.
-- Saves `potencial.csv` and `mapa.csv` into `test/results/`.
-
-This is the fastest way to inspect solver behavior without launching a full ROS 2 system.
-
-### `plot.py`
-
-The plotting utility:
-
-- Loads the CSV outputs from `test/results/`.
-- Computes a vector field from the solved potential.
-- Reconstructs a path by following the bilinear gradient.
-- Displays the result interactively or saves a PNG when running headless.
 
 ## Build
 
@@ -403,69 +339,6 @@ Both nodes require valid transforms involving:
 - `base_link`
 
 If these transforms are unavailable, the nodes will warn and skip updates.
-
-## Method Overview
-
-The solver operates on a binary grid where free space is part of the domain and obstacles remove cells from the traversable set. Recent scan hits are injected as temporary obstacles. The BVP is then solved over the augmented map, and the robot follows the negative gradient.
-
-At runtime, the motion direction is computed by:
-
-1. Converting the robot position from world coordinates to grid coordinates.
-2. Sampling the field around the floating-point position.
-3. Estimating local gradients at the surrounding grid points.
-4. Bilinearly interpolating those gradients.
-5. Turning the interpolated direction into `cmd_vel`.
-
-This makes the controller smoother than cell-to-cell stepping while still using a grid-based field.
-
-## Experimental Workflow
-
-A simple offline workflow for inspecting solver behavior is:
-
-```bash
-colcon build --symlink-install && ./build/bvp_navigation/teste && python3 src/bvp_navigation/test/plot.py
-```
-
-That sequence:
-
-1. Rebuilds the package.
-2. Runs the standalone field solver.
-3. Plots the generated field and reconstructed path.
-
-## Current Limitations
-
-- No launch files are included yet.
-- No RViz configuration is packaged yet.
-- The exploration behavior uses unknown cells as attractors, but it is not a full frontier manager.
-- The parameter YAML files are not yet mirrored for both node names.
-- There is no benchmark or regression test suite packaged around the solver.
-- `package.xml` still contains a placeholder description and should be updated to match this README.
-
-## Development Notes
-
-If you are extending this package, the most relevant files are:
-
-- `src/potential_field_solver.cpp` for the discrete solver and bilinear gradient evaluation.
-- `src/navigation.cpp` for goal-driven motion.
-- `src/exploration.cpp` for frontier-seeking motion.
-- `test/testes.cpp` and `test/plot.py` for quick iteration outside ROS execution.
-
-## Contributing
-
-Contributions are easiest to review when they are split into one of these scopes:
-
-- Solver changes.
-- Controller changes.
-- ROS integration changes.
-- Testing and visualization improvements.
-- Documentation and configuration cleanup.
-
-For behavior changes, include:
-
-- The map or scenario used.
-- The parameter set used.
-- A short description of the observed trajectory.
-- Images or CSV outputs when possible.
 
 ## License
 
