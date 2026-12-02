@@ -95,4 +95,16 @@ install(DIRECTORY
   DESTINATION share/${PROJECT_NAME}
 )
 
+if(BUILD_TESTING)
+  find_package(ament_cmake_gtest REQUIRED)
+
+  ament_add_gtest(test_solver
+                  test/test_solver.cpp
+                  src/potential_field_solver.cpp
+                  TIMEOUT 300)
+  target_include_directories(test_solver PRIVATE ${CMAKE_SOURCE_DIR}/include ${OpenCV_INCLUDE_DIRS})
+  target_link_libraries(test_solver Eigen3::Eigen ${OpenCV_LIBS})
+  target_compile_definitions(test_solver PRIVATE TEST_DIR="${CMAKE_SOURCE_DIR}/test")
+endif()
+
 ament_package()
