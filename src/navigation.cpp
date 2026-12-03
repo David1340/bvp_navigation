@@ -1,10 +1,8 @@
 #include <Eigen/Dense>
-#include <Eigen/Sparse>
 #include <vector>
 
 #include "rclcpp/rclcpp.hpp"
 #include "rclcpp/executors/multi_threaded_executor.hpp"
-#include "std_msgs/msg/string.hpp"
 #include <tf2/utils.h>
 #include <bvp_navigation/grid_utils.hpp>
 #include <bvp_navigation/utils.hpp>
@@ -12,17 +10,14 @@
 #include <geometry_msgs/msg/twist.hpp>
 #include <geometry_msgs/msg/pose_stamped.hpp>
 #include <nav_msgs/msg/occupancy_grid.hpp>
-#include <nav_msgs/msg/odometry.hpp>
 #include <sensor_msgs/msg/laser_scan.hpp>
 #include <chrono>
 #include <cmath>
-#include <limits>
 #include <mutex>
 #include <tf2_ros/buffer.h>
 #include <tf2_ros/transform_listener.h>
 #include <tf2_geometry_msgs/tf2_geometry_msgs.hpp>
 #include <tf2/LinearMath/Transform.h>
-#include <tf2/LinearMath/Vector3.h>
 
 using namespace std::chrono_literals;
 
@@ -30,7 +25,7 @@ class NavigationNode : public rclcpp::Node
 {
     public:
         NavigationNode()
-        : Node("navigation_BVP"), count_(0)
+        : Node("navigation_BVP")
         {   
             Vmax_ = this->declare_parameter("linear_max_velocity", 0.2457);
             Wmax_ = this->declare_parameter("angular_max_velocity", 3.7655);
@@ -113,7 +108,6 @@ class NavigationNode : public rclcpp::Node
             Eigen::MatrixXi map_scan_local;
             Eigen::MatrixXd last_seen_local;
             std::vector<double> origin_scan_local;
-            std::vector<double> origin_map_local;
             std::string map_frame_local;
             double resolution_local = 0.0;
 
@@ -125,7 +119,6 @@ class NavigationNode : public rclcpp::Node
 
                 map_frame_local = map_frame_;
                 resolution_local = resolution_;
-                origin_map_local = originMap_;
 
                 if (map_SCAN_.size() == 0) {
                     map_scan_local = Eigen::MatrixXi::Ones(map_SLAM_.rows(), map_SLAM_.cols());
@@ -333,7 +326,6 @@ class NavigationNode : public rclcpp::Node
                 map_BVP_ = std::move(map_bvp_local);
                 originMap_BPV_ = std::move(origin_map_bpv_local);
                 U = std::move(U_local);
-                Pdes = std::move(pdes_local);
                 new_map_ = false;
                 new_goal_ = false;
             }
@@ -435,7 +427,6 @@ class NavigationNode : public rclcpp::Node
         rclcpp::Publisher<nav_msgs::msg::OccupancyGrid>::SharedPtr mapa_bvp_pub_;
         rclcpp::Subscription<geometry_msgs::msg::PoseStamped>::SharedPtr goal_pose_sub_;
         rclcpp::Subscription<nav_msgs::msg::OccupancyGrid>::SharedPtr map_sub_;
-        rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr odom_sub_;
         rclcpp::Subscription<sensor_msgs::msg::LaserScan>::SharedPtr scan_sub_;
         rclcpp::CallbackGroup::SharedPtr cmd_vel_callback_group_;
         rclcpp::CallbackGroup::SharedPtr potential_callback_group_;
@@ -443,7 +434,6 @@ class NavigationNode : public rclcpp::Node
         std::shared_ptr<tf2_ros::Buffer> tf_buffer_;
         std::shared_ptr<tf2_ros::TransformListener> tf_listener_;
         std::mutex map_mutex_;
-        size_t count_;  
         std::vector<double> goal_;
         std::vector<double> pose_;
         Eigen::MatrixXi map_SLAM_;
@@ -462,7 +452,6 @@ class NavigationNode : public rclcpp::Node
         double k_;
         double ep_;
         double theta_;
-        std::vector<std::pair<int,int>> Pdes;
         double resolution_;
         double kv = 2;
         double kw = 1.0;

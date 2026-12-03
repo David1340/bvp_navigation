@@ -1,11 +1,9 @@
 #include <Eigen/Dense>
-#include <Eigen/Sparse>
 #include <vector>
 #include <fstream>
 
 #include "rclcpp/rclcpp.hpp"
 #include "rclcpp/executors/multi_threaded_executor.hpp"
-#include "std_msgs/msg/string.hpp"
 #include <tf2/utils.h>
 #include <bvp_navigation/grid_utils.hpp>
 #include <bvp_navigation/utils.hpp>
@@ -13,7 +11,6 @@
 #include <geometry_msgs/msg/twist.hpp>
 #include <geometry_msgs/msg/pose_stamped.hpp>
 #include <nav_msgs/msg/occupancy_grid.hpp>
-#include <nav_msgs/msg/odometry.hpp>
 #include <sensor_msgs/msg/laser_scan.hpp>
 #include <chrono>
 #include <cmath>
@@ -22,9 +19,6 @@
 #include <tf2_ros/transform_listener.h>
 #include <tf2_geometry_msgs/tf2_geometry_msgs.hpp>
 #include <tf2/LinearMath/Transform.h>
-#include <tf2/LinearMath/Vector3.h>
-#include <limits>
-#include <cstdint>
 #include "std_srvs/srv/trigger.hpp"
 
 
@@ -34,7 +28,7 @@ class ExplorationNode : public rclcpp::Node
 {
     public:
         ExplorationNode()
-        : Node("exploration_BVP"), count_(0)
+        : Node("exploration_BVP")
         {  
             Vmax_ = this->declare_parameter("linear_max_velocity", 0.2457);
             Wmax_ = this->declare_parameter("angular_max_velocity", 3.7655);
@@ -174,7 +168,6 @@ class ExplorationNode : public rclcpp::Node
                                map_scan_local, last_seen_local, origin_scan_local)) {
                 return;
             }
-            new_map_ = true;
             {
                 std::lock_guard<std::mutex> lock(map_mutex_);
                 map_SCAN_ = std::move(map_scan_local);
@@ -226,12 +219,10 @@ class ExplorationNode : public rclcpp::Node
 
             map_SLAM_ = converted.map;
             Pdes_ = converted.unknown_cells;
-            new_map_ = true;
             if (map_SLAM_.rows() != old_map_.rows() ||
                 map_SLAM_.cols() != old_map_.cols() ||
                 !map_SLAM_.cwiseEqual(old_map_).all())
             {
-                //new_map_ = true;
                 old_map_ = map_SLAM_;
                 RCLCPP_DEBUG(this->get_logger(),
                              "Mapa atualizou %d x %d (origem %.3f, %.3f, res %.3f)",
@@ -249,19 +240,12 @@ class ExplorationNode : public rclcpp::Node
             std::vector<std::pair<int,int>> pdes_local;
             Eigen::MatrixXd U_previous;
             double resolution_local = 0.0;
-            //bool should_recompute = false;
 
             {
                 std::lock_guard<std::mutex> lock(map_mutex_);
                 if (map_SLAM_.size() == 0 ) {
                     RCLCPP_WARN(this->get_logger(), "Mapa está vazio: %s", map_SLAM_.size() == 0 ? "true" : "false");
                 }
-
-                /*should_recompute = (new_map_ || !U_converged_);
-                if (!should_recompute) {
-                    return;
-                }*/
-                //should_recompute = true;
 
                 map_slam_local = map_SLAM_;
                 map_scan_local = map_SCAN_;
@@ -322,9 +306,6 @@ class ExplorationNode : public rclcpp::Node
                 map_BVP_ = std::move(map_bvp_local);
                 originMap_BPV_ = std::move(origin_map_bpv_local);
                 U = std::move(U_local);
-                U_converged_ = converged_local;
-                new_map_ = false;
-                new_goal_ = false;
             }
 
             if (publish_mapa_bvp_) {
@@ -428,10 +409,6 @@ class ExplorationNode : public rclcpp::Node
                     RCLCPP_DEBUG(this->get_logger(), "norma do gradiente: %.3e, destino alcancavel: %s",
                                  norm, has_reachable_destination ? "true" : "false");
                     if(!has_reachable_destination){
-                        {
-                            std::lock_guard<std::mutex> lock(map_mutex_);
-                            new_map_ = true;
-                        }
                         msg_cmd_vel.linear.x = 0.0;
                         msg_cmd_vel.angular.z = 0.0;
                         cmd_vel_pub_->publish(msg_cmd_vel);
@@ -495,7 +472,6 @@ class ExplorationNode : public rclcpp::Node
 
         }
         
-    size_t count_;  
     //ROS2 parameters
     double k_;
     double ep_;
@@ -503,7 +479,6 @@ class ExplorationNode : public rclcpp::Node
     double Vmax_;
     double Wmax_;
     double time_scan_expiration_;
-    double kv = 2;
     double kw = 1.0;
     //Publisher and subscribers
     rclcpp::TimerBase::SharedPtr cmd_vel_timer_;
@@ -523,12 +498,9 @@ class ExplorationNode : public rclcpp::Node
     Eigen::MatrixXi map_BVP_;
     Eigen::MatrixXd last_seen_SCAN_;
     Eigen::MatrixXi old_map_;
-    bool new_map_ = false;
-    bool new_goal_ = false;
     std::vector<double> originMap_;
     std::vector<double> originScan_;
     std::vector<double> originMap_BPV_;
-    std::vector<double> goal_;
     Eigen::MatrixXd U;
     std::mutex map_mutex_;
     double resolution_;
@@ -543,7 +515,6 @@ class ExplorationNode : public rclcpp::Node
     int reachable_check_every_n_calls_ = 20;
     int reachable_check_counter_ = 20;
     bool last_has_reachable_destination_ = true;
-    bool U_converged_ = true;
     double trust_range_;
     std::vector<std::pair<int,int>> Pdes_;
     std::vector<double> pose_;
