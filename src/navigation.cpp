@@ -282,7 +282,7 @@ class NavigationNode : public rclcpp::Node
                 map_slam_local.cols() + pad_left + pad_right
             );
 
-            map_bvp_local.block(pad_top, pad_left, map_slam_local.rows(), map_slam_local.cols()) = map_slam_local;
+            map_bvp_local.block(pad_bottom, pad_left, map_slam_local.rows(), map_slam_local.cols()) = map_slam_local;
 
             std::vector<double> origin_map_bpv_local{
                 origin_map_local[0] - pad_left * resolution_local,

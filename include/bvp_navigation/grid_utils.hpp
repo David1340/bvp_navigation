@@ -214,8 +214,8 @@ inline bool addScanToGrid(
             last_seen.cols() + pad_left + pad_right
         );
 
-        map_aux.block(pad_top, pad_left, map.rows(), map.cols()) = map;
-        last_seen_aux.block(pad_top, pad_left, last_seen.rows(), last_seen.cols()) = last_seen;
+        map_aux.block(pad_bottom, pad_left, map.rows(), map.cols()) = map;
+        last_seen_aux.block(pad_bottom, pad_left, last_seen.rows(), last_seen.cols()) = last_seen;
 
         map = std::move(map_aux);
         last_seen = std::move(last_seen_aux);
@@ -227,7 +227,7 @@ inline bool addScanToGrid(
 
     for (const auto & cell : obstacle_cells) {
         const int shifted_x = static_cast<int>(cell.first + pad_left);
-        const int shifted_y = static_cast<int>(cell.second + pad_top);
+        const int shifted_y = static_cast<int>(cell.second + pad_bottom);
         if (shifted_x >= 0 && shifted_x < map.cols() && shifted_y >= 0 && shifted_y < map.rows()) {
             map(shifted_y, shifted_x) = 0;
             last_seen(shifted_y, shifted_x) = now;
