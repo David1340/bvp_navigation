@@ -7,6 +7,7 @@
 #include "rclcpp/executors/multi_threaded_executor.hpp"
 #include "std_msgs/msg/string.hpp"
 #include <tf2/utils.h>
+#include <bvp_navigation/grid_utils.hpp>
 #include <bvp_navigation/utils.hpp>
 #include <bvp_navigation/potential_field_solver.hpp>
 #include <geometry_msgs/msg/twist.hpp>
@@ -28,104 +29,6 @@
 
 
 using namespace std::chrono_literals;
-
-namespace {
-
-struct WorkingGridResult {
-    Eigen::MatrixXi map;
-    std::vector<std::pair<int, int>> unknown_cells;
-    std::vector<double> origin;
-    double resolution = 0.1;
-};
-
-WorkingGridResult buildWorkingGrid(
-    const nav_msgs::msg::OccupancyGrid& msg,
-    double requested_resolution,
-    bool collect_unknown)
-{
-    WorkingGridResult out;
-    const int src_w = static_cast<int>(msg.info.width);
-    const int src_h = static_cast<int>(msg.info.height);
-    const double src_res = static_cast<double>(msg.info.resolution);
-
-    out.origin = std::vector<double>{msg.info.origin.position.x, msg.info.origin.position.y};
-    out.resolution = src_res;
-
-    if (src_w <= 0 || src_h <= 0 || src_res <= 0.0) {
-        return out;
-    }
-
-    const double target_res = (requested_resolution > src_res) ? requested_resolution : src_res;
-    out.resolution = target_res;
-
-    if (std::abs(target_res - src_res) < 1e-12) {
-        out.map = Eigen::MatrixXi::Ones(src_h, src_w);
-        for (int y = 0; y < src_h; ++y) {
-            for (int x = 0; x < src_w; ++x) {
-                const int idx = y * src_w + x;
-                const int8_t value = msg.data[idx];
-                if (value == 100) {
-                    out.map(y, x) = 0;
-                } else if (collect_unknown && value == -1) {
-                    out.unknown_cells.emplace_back(x, y);
-                }
-            }
-        }
-        return out;
-    }
-
-    const int dst_w = std::max(1, static_cast<int>(std::ceil((src_w * src_res) / target_res)));
-    const int dst_h = std::max(1, static_cast<int>(std::ceil((src_h * src_res) / target_res)));
-
-    out.map = Eigen::MatrixXi::Ones(dst_h, dst_w);
-    if (collect_unknown) {
-        out.unknown_cells.reserve(static_cast<size_t>(dst_h * dst_w / 4));
-    }
-
-    for (int y = 0; y < dst_h; ++y) {
-        const int src_y0 = std::max(0, std::min(src_h - 1, static_cast<int>(std::floor((y * target_res) / src_res))));
-        int src_y1 = std::max(src_y0 + 1, static_cast<int>(std::ceil(((y + 1) * target_res) / src_res)));
-        src_y1 = std::min(src_h, src_y1);
-
-        for (int x = 0; x < dst_w; ++x) {
-            const int src_x0 = std::max(0, std::min(src_w - 1, static_cast<int>(std::floor((x * target_res) / src_res))));
-            int src_x1 = std::max(src_x0 + 1, static_cast<int>(std::ceil(((x + 1) * target_res) / src_res)));
-            src_x1 = std::min(src_w, src_x1);
-
-            bool has_occupied = false;
-            int unknown_count = 0;
-            int free_count = 0;
-            for (int yy = src_y0; yy < src_y1 && !has_occupied; ++yy) {
-                for (int xx = src_x0; xx < src_x1; ++xx) {
-                    const int idx = yy * src_w + xx;
-                    const int8_t value = msg.data[idx];
-                    if (value == 100) {
-                        has_occupied = true;
-                        break;
-                    }
-                    if (value == -1) {
-                        unknown_count++;
-                    } else {
-                        free_count++;
-                    }
-                }
-            }
-
-            if (has_occupied) {
-                out.map(y, x) = 0;
-            } else {
-                const bool majority_unknown = (unknown_count >= free_count);
-                if (collect_unknown && majority_unknown) {
-                    out.unknown_cells.emplace_back(x, y);
-                }
-            }
-        }
-    }
-
-    return out;
-}
-
-}  // namespace
 
 class ExplorationNode : public rclcpp::Node
 {
@@ -267,81 +170,9 @@ class ExplorationNode : public rclcpp::Node
             tf2::Transform tf_scan_to_map;
             tf2::fromMsg(tf_msg.transform, tf_scan_to_map);
 
-            double now = this->now().seconds();
-            std::vector<std::pair<int, int>> obstacle_cells;
-            obstacle_cells.reserve(msg->ranges.size());
-
-            int min_x = std::numeric_limits<int>::max();
-            int max_x = std::numeric_limits<int>::min();
-            int min_y = std::numeric_limits<int>::max();
-            int max_y = std::numeric_limits<int>::min();
-
-            for (size_t k = 0; k < msg->ranges.size(); ++k) {
-                const double r = msg->ranges[k];
-                if (!std::isfinite(r) || r < msg->range_min || r > msg->range_max) {
-                    continue;
-                }
-                if (r > trust_range_) {
-                    continue;
-                }
-
-                const double angle = msg->angle_min + static_cast<double>(k) * msg->angle_increment;
-                const double scan_x = r * std::cos(angle);
-                const double scan_y = r * std::sin(angle);
-
-                // point in the laser frame
-                tf2::Vector3 p_scan(scan_x, scan_y, 0.0);
-
-                // point transformed into the map frame
-                tf2::Vector3 p_map = tf_scan_to_map * p_scan;
-
-                const int map_x = static_cast<int>(std::floor((p_map.x() - origin_scan_local[0]) / resolution_local));
-                const int map_y = static_cast<int>(std::floor((p_map.y() - origin_scan_local[1]) / resolution_local));
-
-                obstacle_cells.emplace_back(map_x, map_y);
-                min_x = std::min(min_x, map_x);
-                max_x = std::max(max_x, map_x);
-                min_y = std::min(min_y, map_y);
-                max_y = std::max(max_y, map_y);
-            }
-
-            if (obstacle_cells.empty()) {
+            if (!addScanToGrid(*msg, tf_scan_to_map, resolution_local, trust_range_, this->now().seconds(),
+                               map_scan_local, last_seen_local, origin_scan_local)) {
                 return;
-            }
-
-            const Eigen::Index pad_left = std::max<Eigen::Index>(0, -min_x);
-            const Eigen::Index pad_right = std::max<Eigen::Index>(0, max_x - (map_scan_local.cols() - 1));
-            const Eigen::Index pad_bottom = std::max<Eigen::Index>(0, -min_y);
-            const Eigen::Index pad_top = std::max<Eigen::Index>(0, max_y - (map_scan_local.rows() - 1));
-
-            if (pad_left > 0 || pad_right > 0 || pad_bottom > 0 || pad_top > 0) {
-                Eigen::MatrixXi map_aux = Eigen::MatrixXi::Ones(
-                    map_scan_local.rows() + pad_top + pad_bottom,
-                    map_scan_local.cols() + pad_left + pad_right
-                );
-                Eigen::MatrixXd last_seen_aux = Eigen::MatrixXd::Zero(
-                    last_seen_local.rows() + pad_top + pad_bottom,
-                    last_seen_local.cols() + pad_left + pad_right
-                );
-
-                map_aux.block(pad_top, pad_left, map_scan_local.rows(), map_scan_local.cols()) = map_scan_local;
-                last_seen_aux.block(pad_top, pad_left, last_seen_local.rows(), last_seen_local.cols()) = last_seen_local;
-
-                map_scan_local = std::move(map_aux);
-                last_seen_local = std::move(last_seen_aux);
-                origin_scan_local = std::vector<double>{
-                    origin_scan_local[0] - pad_left * resolution_local,
-                    origin_scan_local[1] - pad_bottom * resolution_local
-                };
-            }
-
-            for (const auto & cell : obstacle_cells) {
-                const int shifted_x = static_cast<int>(cell.first + pad_left);
-                const int shifted_y = static_cast<int>(cell.second + pad_top);
-                if (shifted_x >= 0 && shifted_x < map_scan_local.cols() && shifted_y >= 0 && shifted_y < map_scan_local.rows()) {
-                    map_scan_local(shifted_y, shifted_x) = 0;
-                    last_seen_local(shifted_y, shifted_x) = now;
-                }
             }
             new_map_ = true;
             {
@@ -373,32 +204,8 @@ class ExplorationNode : public rclcpp::Node
                 resolution_local = resolution_;
             }
 
-            nav_msgs::msg::OccupancyGrid mapa_bvp_msg;
-            mapa_bvp_msg.header.stamp = this->now();
-            mapa_bvp_msg.header.frame_id = map_frame_local;
-            mapa_bvp_msg.info.map_load_time = mapa_bvp_msg.header.stamp;
-            mapa_bvp_msg.info.resolution = static_cast<float>(resolution_local);
-            mapa_bvp_msg.info.width = static_cast<uint32_t>(map_bvp_local.cols());
-            mapa_bvp_msg.info.height = static_cast<uint32_t>(map_bvp_local.rows());
-            mapa_bvp_msg.info.origin.position.x = origin_bvp_local[0];
-            mapa_bvp_msg.info.origin.position.y = origin_bvp_local[1];
-            mapa_bvp_msg.info.origin.position.z = 0.0;
-            mapa_bvp_msg.info.origin.orientation.x = 0.0;
-            mapa_bvp_msg.info.origin.orientation.y = 0.0;
-            mapa_bvp_msg.info.origin.orientation.z = 0.0;
-            mapa_bvp_msg.info.origin.orientation.w = 1.0;
-
-            mapa_bvp_msg.data.assign(mapa_bvp_msg.info.width * mapa_bvp_msg.info.height, 0);
-            for (int y = 0; y < map_bvp_local.rows(); ++y) {
-                for (int x = 0; x < map_bvp_local.cols(); ++x) {
-                    const size_t idx = static_cast<size_t>(y) * mapa_bvp_msg.info.width + static_cast<size_t>(x);
-                    if (map_bvp_local(y, x) == 0) {
-                        mapa_bvp_msg.data[idx] = 100;
-                    }
-                }
-            }
-
-            mapa_bvp_pub_->publish(mapa_bvp_msg);
+            mapa_bvp_pub_->publish(toOccupancyGrid(
+                map_bvp_local, origin_bvp_local, resolution_local, map_frame_local, this->now()));
         }
         
         void mapCallback(const nav_msgs::msg::OccupancyGrid::SharedPtr msg)
@@ -493,29 +300,12 @@ class ExplorationNode : public rclcpp::Node
                 U_local = BVP(map_bvp_local, pdes_local, k_, ep_, theta_);
                 converged_local = true;
             }else if(solver_type_ == "Gauss-Seidel"){
-                U_local = Eigen::MatrixXd::Zero(
-                    map_bvp_local.rows(),
-                    map_bvp_local.cols()
-                );
-                if (U_previous.size() > 0) {
-                    const Eigen::Index copy_rows = std::min<Eigen::Index>(U_previous.rows(), map_bvp_local.rows());
-                    const Eigen::Index copy_cols = std::min<Eigen::Index>(U_previous.cols(), map_bvp_local.cols());
-                    U_local.block(0, 0, copy_rows, copy_cols) = U_previous.block(0, 0, copy_rows, copy_cols);
-                }
-
                 const auto start = std::chrono::steady_clock::now();
-                double elapsed_s;
-                converged_local = false;
-                while (!converged_local) {
-                    converged_local = BVP_GS(map_bvp_local, U_local, pdes_local, k_, ep_, theta_, gs_iter_chunk_, gs_tol_);
-                    const auto now_tp = std::chrono::steady_clock::now();
-                    elapsed_s = std::chrono::duration<double>(now_tp - start).count();
-                    
-                    if (elapsed_s >= gs_max_time_s_) {
-                        break;
-                    }
-                }
-                
+                U_local = std::move(U_previous);
+                converged_local = BVP_GS_timed(map_bvp_local, U_local, pdes_local, k_, ep_, theta_,
+                                               gs_iter_chunk_, gs_tol_, gs_max_time_s_);
+                const double elapsed_s = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+
                 if (!converged_local) {
                     RCLCPP_DEBUG(this->get_logger(),
                         "Gauss-Seidel não convergiu no orçamento de tempo (%.4f s). Continuará no próximo ciclo.",

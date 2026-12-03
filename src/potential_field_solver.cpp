@@ -1,5 +1,6 @@
 #include "bvp_navigation/potential_field_solver.hpp"
 #include <bvp_navigation/utils.hpp>
+#include <chrono>
 #include <iostream>
 
 
@@ -96,6 +97,29 @@ bool BVP_GS(Eigen::MatrixXi& map, Eigen::MatrixXd& U, std::vector<std::pair<int,
     U = U_bordered.block(1,1,U.rows(),U.cols()); //remove as bordas
     //std::cout << "Converged in " << cont << " iterations." << std::endl;
     bool converged = (cont < max_iter);
+    return converged;
+}
+
+bool BVP_GS_timed(Eigen::MatrixXi& map, Eigen::MatrixXd& U, const std::vector<std::pair<int,int>>& Pdes,
+    double k_, const double ep, const double theta, int iter_chunk, double tol, double max_time_s){
+    Eigen::MatrixXd U_new = Eigen::MatrixXd::Zero(map.rows(), map.cols());
+    if (U.size() > 0) {
+        const Eigen::Index copy_rows = std::min<Eigen::Index>(U.rows(), map.rows());
+        const Eigen::Index copy_cols = std::min<Eigen::Index>(U.cols(), map.cols());
+        U_new.block(0, 0, copy_rows, copy_cols) = U.block(0, 0, copy_rows, copy_cols);
+    }
+    U = std::move(U_new);
+
+    const auto start = std::chrono::steady_clock::now();
+    bool converged = false;
+    while (!converged) {
+        converged = BVP_GS(map, U, Pdes, k_, ep, theta, iter_chunk, tol);
+        const auto now = std::chrono::steady_clock::now();
+        const double elapsed_s = std::chrono::duration<double>(now - start).count();
+        if (elapsed_s >= max_time_s) {
+            break;
+        }
+    }
     return converged;
 }
 
