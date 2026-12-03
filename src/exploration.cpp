@@ -392,6 +392,9 @@ class ExplorationNode : public rclcpp::Node
                     double py = (pose_[1] - origin_map_bpv_local[1]) / resolution_local;
                     int px_int = static_cast<int>(std::round(px));
                     int py_int = static_cast<int>(std::round(py));
+                    // Read U only if the robot's cell exists in the grid
+                    const bool inside = px_int >= 0 && px_int < U_local.cols() && py_int >= 0 && py_int < U_local.rows();
+                    const bool on_destination = inside && U_local(py_int, px_int) == -1.0;
                     trajetoria.emplace_back(pose_[0], pose_[1]);
                     std::vector<double> grad = bilinearGradient(U_local, px, py);
 
@@ -416,7 +419,7 @@ class ExplorationNode : public rclcpp::Node
                         return;
                     }
 
-                    if((norm <= threshold_gradient) && U_local(py_int, px_int) != -1.0){
+                    if((norm <= threshold_gradient) && !on_destination){
                         if (!zero_gradient_timeout_active_) {
                             zero_gradient_timeout_active_ = true;
                             zero_gradient_timeout_start_ = now_s;
@@ -438,7 +441,7 @@ class ExplorationNode : public rclcpp::Node
 
                     zero_gradient_timeout_active_ = false;
 
-                    if((norm <= threshold_gradient) && U_local(py_int, px_int) == -1.0){
+                    if((norm <= threshold_gradient) && on_destination){
                         msg_cmd_vel.linear.x = 0.5*Vmax_;
                         msg_cmd_vel.angular.z = 0.0;
                         cmd_vel_pub_->publish(msg_cmd_vel);
