@@ -245,6 +245,7 @@ class ExplorationNode : public rclcpp::Node
                 std::lock_guard<std::mutex> lock(map_mutex_);
                 if (map_SLAM_.size() == 0 ) {
                     RCLCPP_WARN(this->get_logger(), "Mapa está vazio: %s", map_SLAM_.size() == 0 ? "true" : "false");
+                    return;
                 }
 
                 map_slam_local = map_SLAM_;
