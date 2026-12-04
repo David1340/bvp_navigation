@@ -197,7 +197,6 @@ class NavigationNode : public rclcpp::Node
             U = Eigen::MatrixXd();
             goal_.push_back(msg->pose.position.x);
             goal_.push_back(msg->pose.position.y);
-            new_goal_ = true;
             gradient_null_warned_ = false;
             RCLCPP_INFO(this->get_logger(), "New goal position: x=%.2f, y=%.2f",  goal_[0], goal_[1]);
 
@@ -225,7 +224,6 @@ class NavigationNode : public rclcpp::Node
                 map_SLAM_.cols() != old_map_.cols() ||
                 !map_SLAM_.cwiseEqual(old_map_).all())
             {
-                new_map_ = true;
                 old_map_ = map_SLAM_;
                 RCLCPP_DEBUG(this->get_logger(),
                              "Mapa atualizou %d x %d (origem %.3f, %.3f, res %.3f)",
@@ -243,7 +241,6 @@ class NavigationNode : public rclcpp::Node
             std::vector<double> origin_scan_local;
             Eigen::MatrixXd U_previous;
             double resolution_local = 0.0;
-            bool should_recompute = false;
 
             {
                 std::lock_guard<std::mutex> lock(map_mutex_);
@@ -257,13 +254,6 @@ class NavigationNode : public rclcpp::Node
                     return;
                 }
 
-                should_recompute = ((solver_type_ == "One-shot" && (new_map_ || new_goal_)) ||
-                                   (solver_type_ == "Gauss-Seidel"));
-                    
-                if (!should_recompute) {
-                    return;
-                }
-
                 map_slam_local = map_SLAM_;
                 map_scan_local = map_SCAN_;
                 last_seen_scan_local = last_seen_SCAN_;
@@ -272,8 +262,6 @@ class NavigationNode : public rclcpp::Node
                 origin_scan_local = originScan_;
                 U_previous = U;
                 resolution_local = resolution_;
-                new_map_ = false;
-                new_goal_ = false;
             }
 
             int x = static_cast<int>(std::floor((goal_local[0] - origin_map_local[0]) / resolution_local));
@@ -320,6 +308,20 @@ class NavigationNode : public rclcpp::Node
                 }
             }
 
+            // One-shot: skip the solve if grid, origin and goal cell are the same as in the
+            // last solve, since the field would be identical
+            if (solver_type_ == "One-shot") {
+                std::lock_guard<std::mutex> lock(map_mutex_);
+                const bool same_problem = U.size() > 0 &&
+                    map_BVP_.rows() == map_bvp_local.rows() && map_BVP_.cols() == map_bvp_local.cols() &&
+                    map_BVP_.cwiseEqual(map_bvp_local).all() &&
+                    originMap_BPV_ == origin_map_bpv_local &&
+                    pdes_BVP_ == pdes_local;
+                if (same_problem) {
+                    return;
+                }
+            }
+
             Eigen::MatrixXd U_local;
 
             if (solver_type_ == "One-shot") {
@@ -344,6 +346,7 @@ class NavigationNode : public rclcpp::Node
                 }
                 map_BVP_ = std::move(map_bvp_local);
                 originMap_BPV_ = std::move(origin_map_bpv_local);
+                pdes_BVP_ = pdes_local;
                 U = std::move(U_local);
             }
 
@@ -389,7 +392,6 @@ class NavigationNode : public rclcpp::Node
                         bool should_warn = false;
                         {
                             std::lock_guard<std::mutex> lock(map_mutex_);
-                            new_map_ = true; //pode ser que o scan inidique passagem aberta
                             if (!gradient_null_warned_) {
                                 gradient_null_warned_ = true;
                                 should_warn = true;
@@ -461,9 +463,8 @@ class NavigationNode : public rclcpp::Node
         double time_scan_expiration_; // Tempo em segundos para considerar um ponto do scan como válido
         std::vector<double> originMap_;
         std::vector<double> originMap_BPV_;
+        std::vector<std::pair<int,int>> pdes_BVP_;  // goal cell of the current field U
         std::vector<double> originScan_;
-        bool new_map_ = false;
-        bool new_goal_ = false;
         Eigen::MatrixXd U;
         //Parametro do BPV
         double k_;
