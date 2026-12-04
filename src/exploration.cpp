@@ -350,8 +350,13 @@ class ExplorationNode : public rclcpp::Node
 
                     finished_ = true;
                     finish_time_ = this->now().seconds();
+                    // Mission never started (no normal command was sent): report zero duration
+                    const double duration = started_ ? finish_time_ - start_time_ : 0.0;
+                    if (!started_) {
+                        RCLCPP_WARN(this->get_logger(), "Missão encerrada antes de o robô começar a se mover.");
+                    }
 
-                    RCLCPP_INFO(this->get_logger(), "Missão concluída em %d s", static_cast<int>(finish_time_ - start_time_));
+                    RCLCPP_INFO(this->get_logger(), "Missão concluída em %d s", static_cast<int>(duration));
                     double dist = 0.0;
                     for(size_t i = 1; i < trajetoria.size(); ++i){
                         const double dx = trajetoria[i].first - trajetoria[i-1].first;
@@ -371,7 +376,7 @@ class ExplorationNode : public rclcpp::Node
 
                     std::ofstream file2("src/bvp_navigation/test/results/last_experiment/metricas.txt", std::ios::app);
                     if (file2.is_open()) {
-                        file2 << static_cast<int>(finish_time_ - start_time_) << "," << static_cast<int>(dist) << "\n";
+                        file2 << static_cast<int>(duration) << "," << static_cast<int>(dist) << "\n";
                         file2.close();
 
                         RCLCPP_INFO(this->get_logger(),
@@ -527,8 +532,8 @@ class ExplorationNode : public rclcpp::Node
     bool finished_ = false;
     bool zero_gradient_timeout_active_ = false;
     double zero_gradient_timeout_start_ = 0.0;
-    double start_time_;
-    double finish_time_;
+    double start_time_ = 0.0;
+    double finish_time_ = 0.0;
     std::vector<std::pair<double,double>> trajetoria;
     rclcpp::Client<std_srvs::srv::Trigger>::SharedPtr client_;
     bool experiment_service;
