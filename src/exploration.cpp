@@ -13,6 +13,7 @@
 #include <nav_msgs/msg/occupancy_grid.hpp>
 #include <sensor_msgs/msg/laser_scan.hpp>
 #include <chrono>
+#include <stdexcept>
 #include <cmath>
 #include <mutex>
 #include <tf2_ros/buffer.h>
@@ -48,6 +49,12 @@ class ExplorationNode : public rclcpp::Node
             experiment_service = this->declare_parameter("experiment_service", false);
             if (working_grid_resolution_ <= 0.0) {
                 RCLCPP_WARN(this->get_logger(), "working_grid_resolution <= 0.0. Using map native resolution.");
+            }
+            // Stop the node on invalid solver parameters
+            const std::string param_error = checkSolverParameters(solver_type_, k_, ep_);
+            if (!param_error.empty()) {
+                RCLCPP_FATAL(this->get_logger(), "Parâmetros inválidos: %s", param_error.c_str());
+                throw std::invalid_argument(param_error);
             }
             if(gs_max_time_s_ > 0.18){
                 gs_max_time_s_ = 0.18;
@@ -542,7 +549,13 @@ class ExplorationNode : public rclcpp::Node
 int main(int argc, char * argv[])
 {
   rclcpp::init(argc, argv);
-    auto node = std::make_shared<ExplorationNode>();
+    std::shared_ptr<ExplorationNode> node;
+    try {
+        node = std::make_shared<ExplorationNode>();
+    } catch (const std::invalid_argument &) {
+        rclcpp::shutdown();
+        return 1;  // the reason was already logged by the constructor
+    }
     rclcpp::executors::MultiThreadedExecutor executor(rclcpp::ExecutorOptions(), 3);
     executor.add_node(node);
     executor.spin();

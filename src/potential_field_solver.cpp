@@ -2,6 +2,8 @@
 #include <bvp_navigation/utils.hpp>
 #include <chrono>
 #include <iostream>
+#include <sstream>
+#include <string>
 
 
 std::pair<std::vector<std::pair<int,int>>, Eigen::MatrixXi> domain(
@@ -25,6 +27,22 @@ std::pair<std::vector<std::pair<int,int>>, Eigen::MatrixXi> domain(
         }
     }
     return {indices, map_indices};
+}
+
+std::string checkSolverParameters(const std::string& solver_type, double k, double ep){
+    std::ostringstream error;
+    error.precision(10);  // so that e.g. k = 1.0000001 is not printed as 1.000000
+    if (solver_type != "One-shot" && solver_type != "Gauss-Seidel") {
+        error << "solver_type inválido: '" << solver_type << "' (use One-shot ou Gauss-Seidel). ";
+    }
+    // Written as !(valid) so that NaN is also rejected
+    if (!(k > 0.0 && k <= 1.0)) {
+        error << "constant_k = " << k << " fora da faixa 0 < k <= 1. ";
+    }
+    if (!(ep >= 0.0 && ep < 2.0)) {
+        error << "ep = " << ep << " fora da faixa 0 <= ep < 2. ";
+    }
+    return error.str();
 }
 
 bool BVP_GS(Eigen::MatrixXi& map, Eigen::MatrixXd& U, std::vector<std::pair<int,int>> Pdes, 
