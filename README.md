@@ -45,7 +45,7 @@ with $q = (x,y)$, $\Omega$ is the navigable region, $\partial \Omega_g$ is the g
 ## Features
 
 - BVP-based potential field solver implemented in C++ with Eigen sparse linear algebra.
-- Runtime solver selection in `navigation` (`One-shot` direct solve or iterative `Gauss-Seidel`).
+- Runtime solver selection in both nodes (`One-shot` direct solve or iterative `Gauss-Seidel`).
 - Bilinear interpolation of the field gradient for smoother motion between grid cells.
 - Dynamic obstacle insertion from LaserScan data with configurable expiration time.
 - Goal-based navigation through the `navigation` executable.
@@ -105,6 +105,7 @@ The navigation node subscribes to:
 It publishes:
 
 - `cmd_vel` (`geometry_msgs/msg/Twist`)
+- `mapa_bvp` (`nav_msgs/msg/OccupancyGrid`), if `publish_mapa_bvp` is true
 
 Behavior summary:
 
@@ -170,6 +171,11 @@ The exploration node subscribes to:
 It publishes:
 
 - `cmd_vel` (`geometry_msgs/msg/Twist`)
+- `mapa_bvp` (`nav_msgs/msg/OccupancyGrid`), if `publish_mapa_bvp` is true
+
+It calls, if `experiment_service` is true:
+
+- `/finish_experiment` (`std_srvs/srv/Trigger`)
 
 Behavior summary:
 
@@ -312,43 +318,49 @@ In a headless environment, the script saves:
 
 ## Configuration
 
-The package currently exposes the following runtime parameters in both motion nodes:
+Both nodes read their parameters from a YAML file. Each file in `config/` has one block for `navigation_BVP` and one for `exploration_BVP`, so the same file can be passed to either executable.
 
-- `linear_max_velocity`: maximum forward speed.
-- `angular_max_velocity`: maximum angular speed.
-- `constant_k`: scalar gain passed to the BVP solver.
-- `time_scan_expiration`: lifetime, in seconds, of scan-derived obstacles.
-- `theta`: preferred directional bias angle for anisotropic formulations.
-- `ep`: anisotropy strength.
+| File | Formulation |
+|---|---|
+| `Laplace.yaml` | Laplace equation (default of the launch files) |
+| `HSP.yaml` | Homogeneous Screened Poisson ($\beta^2 \neq 0$) |
+| `oriented.yaml` | Oriented BVP ($\epsilon \neq 0$) |
+| `best.yaml` | Combined BVP ($\epsilon \neq 0$ and $\beta^2 \neq 0$) |
 
-The `navigation` node also supports runtime solver selection:
+### Parameters
 
-- `solver_type`: selects the field solver strategy.
+Defaults are the values used when a parameter is missing from the YAML file.
 
-Supported values:
+| Parameter | `navigation` | `exploration` | Description |
+|---|---|---|---|
+| `linear_max_velocity` | 0.2457 | 0.2457 | Maximum forward speed $V_{\max}$ (m/s). |
+| `angular_max_velocity` | 3.7655 | 3.7655 | Maximum angular speed $W_{\max}$ (rad/s). |
+| `constant_k` | 1.0 | 1.0 | Solver constant $k = 4/(4+\beta^2)$, with $\beta^2$ in grid-cell units. $k = 1$ gives $\beta^2 = 0$. |
+| `ep` | 0.0 | 0.0 | Strength $\epsilon$ of the oriented term. |
+| `theta` | 0.0 | 0.0 | Direction $\theta$ of the vector $\vec{v}$ (rad). |
+| `solver_type` | `Gauss-Seidel` | `One-shot` | Field solver, see below. |
+| `working_grid_resolution` | 0.2 | 0.2 | Resolution (m) of the grid where the BVP is solved. If $\le 0$, the map resolution is used. |
+| `time_scan_expiration` | 1.0 | 5.0 | Lifetime (s) of obstacles taken from the laser scan. |
+| `trust_range` | 0.6 | 3.0 | Only scan points closer than this distance (m) are added as obstacles. |
+| `threshold_gradient` | 1e-30 | 1e-9 | Gradient norm below which the field is considered null at the robot position. |
+| `publish_mapa_bvp` | true | true | Publish the grid used by the solver on `mapa_bvp`. |
+| `gs_max_time_s` | 0.18 | 0.18 | `Gauss-Seidel` only: time budget (s) per field update. |
+| `gs_iter_chunk` | 50 | 200 | `Gauss-Seidel` only: iterations per internal call. |
+| `gs_tol` | 1e-30 | 1e-30 | `Gauss-Seidel` only: convergence tolerance. |
+| `reachable_check_period_s` | – | 1.0 | Period (s) of the check for a reachable unknown cell. |
+| `experiment_service` | – | false | Call `/finish_experiment` when the exploration ends. |
 
-- `One-shot`: solves the field in a direct one-shot sparse system solve.
-- `Gauss-Seidel`: uses iterative updates and can reuse the previous field as initialization.
+Valid ranges: $0 < k \le 1$, $0 \le \epsilon < 2$, and `solver_type` equal to `One-shot` or `Gauss-Seidel`. Outside these ranges the field can have local minima, so the node logs a fatal error and exits.
 
-When `solver_type` is `Gauss-Seidel`, these parameters are available:
+### Solvers
 
-- `gs_max_time_s`: maximum time budget (seconds) spent per potential-field update cycle.
-- `gs_iter_chunk`: number of Gauss-Seidel iterations per internal call chunk.
-- `gs_tol`: convergence tolerance used in each chunk call.
+- `One-shot`: builds the sparse linear system of the whole grid and solves it directly (Eigen `SparseLU`).
+- `Gauss-Seidel`: iterative updates. The node calls the solver in chunks of `gs_iter_chunk` iterations until it converges or `gs_max_time_s` is reached. If it has not converged, the next cycle continues from the last field.
 
-Practical behavior for `Gauss-Seidel`:
+### Behavior with null gradient
 
-- The node keeps calling the solver in chunks until convergence or until `gs_max_time_s` is reached.
-- If convergence is not reached in the current cycle, it continues in the next cycle using the last `U` state.
-
-The current config files are:
-
-- `config/HSP.yaml`
-- `config/Laplace.yaml`
-
-Each file now includes parameter blocks for both `navigation_BVP` and `exploration_BVP`, so the same YAML can be passed directly to either executable.
-
-These files provide alternative controller and solver parameter sets, but they are still minimal. If you want reproducible experiments, it is a good idea to version dedicated configs per robot, map source, and solver regime.
+- `navigation`: if the gradient norm is below `threshold_gradient`, the goal is considered unreachable from the current position. The robot stops and waits for a map update.
+- `exploration`: the mission ends when no unknown cell is reachable, or when the gradient stays null for 10 s outside an unknown cell. The trajectory and the metrics are then written to `src/bvp_navigation/test/results/last_experiment/` (path relative to the workspace root), and `/finish_experiment` is called if `experiment_service` is true.
 
 ## API
 
@@ -368,6 +380,11 @@ These files provide alternative controller and solver parameter sets, but they a
 ### Published topics
 
 - `cmd_vel`: velocity command generated from the potential field gradient.
+- `mapa_bvp`: grid actually used by the solver (SLAM map at `working_grid_resolution`, plus recent scan obstacles). Free cells are 0 and obstacles are 100.
+
+### Service clients
+
+- `/finish_experiment` (`exploration` only, if `experiment_service` is true): called once when the mission ends, so that an external experiment manager can stop the run.
 
 ### TF requirements
 
