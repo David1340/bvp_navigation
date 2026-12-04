@@ -25,14 +25,13 @@ The package is structured for use with ROS 2 maps and TF, and augments the stati
 
 The Boundary Value Problem used in this package is:
 
-$$
+```math
 \begin{cases}
 \nabla^2 U(q) + \epsilon \vec{v} \cdot \nabla U(q) - \beta(q)^2 U(q) = 0, & q \in \Omega; \\[4pt]
 U(q) = -1, & q \in \partial \Omega_g; \\[4pt]
-
 U(q) = 0, & q \in \partial \Omega_o.
 \end{cases}
-$$
+```
 
 with $q = (x,y)$, $\Omega$ is the navigable region, $\partial \Omega_g$ is the goal regions, $\partial \Omega_o$ is the obstacle regions and $\vec{v} = [\cos(\theta), \sin(\theta)]$.
 
