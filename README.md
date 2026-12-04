@@ -115,20 +115,6 @@ Behavior summary:
 5. Evaluate the bilinear gradient at the robot pose.
 6. Convert gradient direction into linear and angular velocity commands.
 
-Controller equations:
-
-Let the robot pose in the map frame be:
-
-$$
-\mathbf{p} = [x, y, \psi]
-$$
-
-and let the interpolated gradient of the potential at the robot position be:
-
-$$
-\mathbf{g} = [g_x, g_y]
-$$
-
 The controller computes the desired commanded velocities from the negative potential gradient field as:
 
 $$
