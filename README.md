@@ -239,67 +239,95 @@ rosdep install -r -y --from-paths src --ignore-src
 
 ## Running
 
+The commands below are run from the workspace root, after `source install/setup.bash`.
+
+### Simulation (Gazebo + SLAM Toolbox + RViz)
+
+The launch files start Gazebo with a TurtleBot3, SLAM Toolbox, RViz and one of the BVP nodes:
+
+```bash
+ros2 launch bvp_navigation sim_slam_navigation.launch.py
+ros2 launch bvp_navigation sim_slam_exploration.launch.py
+```
+
+Main arguments (same for both files):
+
+| Argument | Default | Description |
+|---|---|---|
+| `bvp_params_file` | `config/Laplace.yaml` | Parameter file of the BVP node. |
+| `world` | `models/teste.world` | Absolute path to the Gazebo world. |
+| `x_pose`, `y_pose` | `0.0` | Initial robot position in Gazebo. |
+| `turtlebot3_model` | `burger` | `burger`, `waffle` or `waffle_pi`. |
+| `use_gui` | `true` | Start the Gazebo client. |
+| `use_rviz` | `true` | Start RViz with `.rviz2/base_full.rviz`. |
+| `slam_params_file` | SLAM Toolbox `mapper_params_online_async.yaml` | SLAM Toolbox parameters. |
+
+Example with another world and formulation:
+
+```bash
+ros2 launch bvp_navigation sim_slam_navigation.launch.py \
+  world:=$(ros2 pkg prefix bvp_navigation)/share/bvp_navigation/models/office.world \
+  bvp_params_file:=$(ros2 pkg prefix bvp_navigation)/share/bvp_navigation/config/HSP.yaml
+```
+
 ### Goal-driven navigation
 
-Run the node:
+Run the node alone (a map, a laser scan and TF must already be available):
 
 ```bash
-source install/setup.bash
-ros2 run bvp_navigation navigation
+ros2 run bvp_navigation navigation --ros-args --params-file src/bvp_navigation/config/Laplace.yaml
 ```
 
-Run with one of the packaged parameter files:
+Then publish a goal to `goal_pose`, from RViz (2D Goal Pose) or from the terminal:
 
 ```bash
-source install/setup.bash
-ros2 run bvp_navigation navigation --ros-args --params-file src/bvp_navigation/config/HSP.yaml
+ros2 topic pub --once /goal_pose geometry_msgs/msg/PoseStamped \
+  "{header: {frame_id: map}, pose: {position: {x: 2.0, y: 0.5}}}"
 ```
-
-Then publish a goal to `goal_pose` from RViz or from the terminal.
 
 ### Exploration
 
-Run the node:
-
 ```bash
-source install/setup.bash
-ros2 run bvp_navigation exploration
+ros2 run bvp_navigation exploration --ros-args --params-file src/bvp_navigation/config/Laplace.yaml
 ```
 
-Run with one of the packaged parameter files:
+With `experiment_service: true`, the node waits for the `/finish_experiment` service before starting.
+
+## Tests
+
+### Automated solver tests
 
 ```bash
-source install/setup.bash
-ros2 run bvp_navigation exploration --ros-args --params-file src/bvp_navigation/config/HSP.yaml
+colcon build --symlink-install --packages-select bvp_navigation
+colcon test --packages-select bvp_navigation
+colcon test-result --verbose
 ```
 
-### Offline solver test
+`test/test_solver.cpp` solves the field on `test/maps/map1.bmp` to `map3.bmp` with both solvers and several parameter sets (Laplace, HSP, oriented and combined, with different values of $\theta$). It checks that:
 
-Build and run:
+- the field satisfies the discrete equation;
+- the field matches the reference values in `test/reference/field_samples.txt`;
+- `Gauss-Seidel` and `One-shot` give the same field;
+- `bilinearGradient` equals the negative central difference at grid nodes and interpolates between them;
+- `hasReachableDestinationFromPose` detects reachable and unreachable goals.
+
+The reference values must only be regenerated after an intentional change of the solver results:
 
 ```bash
-colcon build --symlink-install
+./build/bvp_navigation/test_solver --gtest_also_run_disabled_tests \
+  --gtest_filter='*DISABLED_GerarReferencia'
+```
+
+### Manual solver run
+
+`teste` solves the field on `test/maps/map1.bmp` and writes `test/results/potencial.csv` and `test/results/mapa.csv`. It must be run from the workspace root:
+
+```bash
 ./build/bvp_navigation/teste
+python3 src/bvp_navigation/test/plot_potential_fields.py
 ```
 
-Or, if the target is installed in your environment:
-
-```bash
-source install/setup.bash
-ros2 run bvp_navigation teste
-```
-
-### Plot the potential field
-
-After generating the CSV files:
-
-```bash
-python3 src/bvp_navigation/test/plot.py
-```
-
-In a headless environment, the script saves:
-
-- `src/bvp_navigation/test/results/potential_field.png`
+The plot script reads `potencial.csv`. Without a display, it saves `test/results/potential_field.png`.
 
 ## Configuration
 
