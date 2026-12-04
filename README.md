@@ -55,21 +55,37 @@ with $q = (x,y)$, $\Omega$ is the navigable region, $\partial \Omega_g$ is the g
 
 ```text
 bvp_navigation/
-├── config/
+├── .rviz2/
+│   └── base_full.rviz            # RViz configuration used by the launch files
+├── config/                       # parameter sets (one block per node)
+│   ├── Laplace.yaml              # default
 │   ├── HSP.yaml
-│   └── Laplace.yaml
+│   ├── oriented.yaml
+│   └── best.yaml
 ├── include/bvp_navigation/
+│   ├── grid_utils.hpp            # working grid, scan fusion, OccupancyGrid conversion
 │   ├── potential_field_solver.hpp
 │   └── utils.hpp
+├── launch/
+│   ├── sim_slam_navigation.launch.py   # Gazebo + SLAM Toolbox + RViz + navigation
+│   └── sim_slam_exploration.launch.py  # Gazebo + SLAM Toolbox + RViz + exploration
+├── models/                       # Gazebo worlds and maps (office, office2, office3, pillar, ...)
 ├── src/
 │   ├── exploration.cpp
 │   ├── navigation.cpp
 │   └── potential_field_solver.cpp
 ├── test/
-│   ├── maps/
-│   ├── results/
-│   ├── plot.py
-│   └── testes.cpp
+│   ├── maps/                     # map1.bmp, map2.bmp, map3.bmp
+│   ├── reference/                # reference field values used by test_solver
+│   ├── results/                  # experiment outputs (not versioned)
+│   ├── test_solver.cpp           # automated solver tests (gtest)
+│   ├── map_loader.hpp
+│   ├── testes.cpp                # manual solver run on a .bmp map (executable `teste`)
+│   ├── testes2.cpp               # manual solver run on a ROS .yaml/.pgm map (executable `teste2`)
+│   ├── plot_potential_fields.py  # plots the field written by `teste`
+│   ├── plot_navegacao.py         # plots a robot trajectory over a map
+│   └── plot_mosaico.py           # mosaic of trajectories for several methods
+├── editor_mapa_retangulos.py     # simple editor of rectangular walls for Gazebo worlds
 ├── CMakeLists.txt
 ├── package.xml
 └── README.md
@@ -201,17 +217,19 @@ This is an `ament_cmake` package.
 
 The package depends on:
 
-- ROS 2
+- ROS 2 (developed on Humble)
 - `rclcpp`
 - `geometry_msgs`
 - `nav_msgs`
 - `sensor_msgs`
+- `std_srvs`
 - `tf2`
 - `tf2_ros`
 - `tf2_geometry_msgs`
 - Eigen3
-- OpenCV
-- Python 3 with NumPy and Matplotlib for plotting
+- OpenCV (only for the test programs)
+- For the simulation launch files: Gazebo Classic (`gazebo_ros`), `turtlebot3_gazebo`, `slam_toolbox` and `rviz2`
+- For the plot scripts: Python 3 with NumPy, Matplotlib, PyYAML and Pillow
 
 ### Colcon build
 
