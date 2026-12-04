@@ -258,6 +258,8 @@ class NavigationNode : public rclcpp::Node
                 origin_scan_local = originScan_;
                 U_previous = U;
                 resolution_local = resolution_;
+                new_map_ = false;
+                new_goal_ = false;
             }
 
             int x = static_cast<int>(std::floor((goal_local[0] - origin_map_local[0]) / resolution_local));
@@ -323,11 +325,12 @@ class NavigationNode : public rclcpp::Node
 
             {
                 std::lock_guard<std::mutex> lock(map_mutex_);
+                if (goal_ != goal_local) {
+                    return;  // goal changed while solving: this field is for the old goal
+                }
                 map_BVP_ = std::move(map_bvp_local);
                 originMap_BPV_ = std::move(origin_map_bpv_local);
                 U = std::move(U_local);
-                new_map_ = false;
-                new_goal_ = false;
             }
 
             if (publish_mapa_bvp_) {
