@@ -82,8 +82,10 @@ fig, ax = plt.subplots(figsize=(8, 6),
                         constrained_layout=True)
 trans = Affine2D().rotate_deg_around(0, 0, 90) + ax.transData
 
-plot_mapa(ax,trans,'src/bvp_navigation/test/results/office/mapa.yaml')
-plot_trajetoria(ax,trans,'src/bvp_navigation/test/results/office/Laplace.txt')
+# Paths relative to this script's folder, so it runs from any directory
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+plot_mapa(ax,trans,os.path.join(SCRIPT_DIR, 'results/office/mapa.yaml'))
+plot_trajetoria(ax,trans,os.path.join(SCRIPT_DIR, 'results/office/Laplace.txt'))
 ax.set_title('Mapa e Trajetória do Robô')
 ax.set_xlabel('x (m)')
 ax.set_ylabel('y (m)')
