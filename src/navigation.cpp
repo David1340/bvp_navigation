@@ -22,6 +22,9 @@
 
 using namespace std::chrono_literals;
 
+// Minimum interval between repetitions of periodic log messages
+constexpr int kLogThrottleMs = 5000;
+
 class NavigationNode : public rclcpp::Node
 {
     public:
@@ -144,7 +147,7 @@ class NavigationNode : public rclcpp::Node
                 tf_msg = tf_buffer_->lookupTransform(
                     map_frame_local, msg->header.frame_id, tf2::TimePointZero);
             } catch (const tf2::TransformException & ex) {
-                RCLCPP_WARN(this->get_logger(), "TF lookup failed: %s", ex.what());
+                RCLCPP_WARN_THROTTLE(this->get_logger(), *this->get_clock(), kLogThrottleMs, "TF lookup failed: %s", ex.what());
                 return;
             }
 
@@ -244,9 +247,13 @@ class NavigationNode : public rclcpp::Node
 
             {
                 std::lock_guard<std::mutex> lock(map_mutex_);
-                if (map_SLAM_.size() == 0 || goal_.empty()) {
-                    RCLCPP_WARN(this->get_logger(), "Mapa está vazio: %s", map_SLAM_.size() == 0 ? "true" : "false");
-                    RCLCPP_WARN(this->get_logger(), "Não há destinos selecionados: %s", goal_.empty() ? "true" : "false");
+                if (map_SLAM_.size() == 0) {
+                    RCLCPP_WARN_THROTTLE(this->get_logger(), *this->get_clock(), kLogThrottleMs, "Mapa está vazio: aguardando o primeiro mapa.");
+                    return;
+                }
+                if (goal_.empty()) {
+                    RCLCPP_INFO_THROTTLE(this->get_logger(), *this->get_clock(), kLogThrottleMs,
+                                         "Aguardando objetivo em goal_pose.");
                     return;
                 }
 
@@ -426,7 +433,7 @@ class NavigationNode : public rclcpp::Node
 
             }
             catch (tf2::TransformException &ex) {
-                RCLCPP_WARN(this->get_logger(), "%s", ex.what());
+                RCLCPP_WARN_THROTTLE(this->get_logger(), *this->get_clock(), kLogThrottleMs, "%s", ex.what());
             }
 
         }
