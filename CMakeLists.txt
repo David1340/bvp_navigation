@@ -8,6 +8,13 @@ endif()
 
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+# Default to an optimized build: without optimization the solvers are ~65x slower,
+# so Gauss-Seidel does far fewer iterations within gs_max_time_s.
+# Use --cmake-args -DCMAKE_BUILD_TYPE=Debug to debug.
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release)
+endif()
+
 if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
   add_compile_options(-Wall -Wextra -Wpedantic)
 endif()

@@ -359,7 +359,7 @@ Defaults are the values used when a parameter is missing from the YAML file.
 | `publish_mapa_bvp` | true | true | Publish the grid used by the solver on `mapa_bvp`. |
 | `gs_max_time_s` | 0.18 | 0.18 | `Gauss-Seidel` only: time budget (s) per field update. |
 | `gs_iter_chunk` | 50 | 200 | `Gauss-Seidel` only: iterations per internal call. |
-| `gs_tol` | 1e-30 | 1e-30 | `Gauss-Seidel` only: convergence tolerance. |
+| `gs_tol` | 0.0 | 0.0 | `Gauss-Seidel` only: convergence tolerance on the mean change per cell. With 0, it stops only when no cell changes; a positive value can stop too early where the field is very small (HSP, combined BVP). |
 | `reachable_check_period_s` | – | 1.0 | Period (s) of the check for a reachable unknown cell. |
 | `experiment_service` | – | false | Call `/finish_experiment` when the exploration ends. |
 

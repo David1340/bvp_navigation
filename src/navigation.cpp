@@ -44,7 +44,7 @@ class NavigationNode : public rclcpp::Node
             working_grid_resolution_ = this->declare_parameter("working_grid_resolution", 0.2);
             gs_max_time_s_ = this->declare_parameter("gs_max_time_s", 0.18);
             gs_iter_chunk_ = this->declare_parameter("gs_iter_chunk", 50);
-            gs_tol_ = this->declare_parameter("gs_tol", 1e-30);
+            gs_tol_ = this->declare_parameter("gs_tol", 0.0);
             if (working_grid_resolution_ <= 0.0) {
                 RCLCPP_WARN(this->get_logger(), "working_grid_resolution <= 0.0. Using map native resolution.");
             }

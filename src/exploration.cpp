@@ -47,7 +47,7 @@ class ExplorationNode : public rclcpp::Node
             working_grid_resolution_ = this->declare_parameter("working_grid_resolution", 0.2);
             gs_max_time_s_ = this->declare_parameter("gs_max_time_s", 0.18);
             gs_iter_chunk_ = this->declare_parameter("gs_iter_chunk", 200);
-            gs_tol_ = this->declare_parameter("gs_tol", 1e-30);
+            gs_tol_ = this->declare_parameter("gs_tol", 0.0);
             reachable_check_period_s_ = this->declare_parameter("reachable_check_period_s", 1.0);
             experiment_service = this->declare_parameter("experiment_service", false);
             if (working_grid_resolution_ <= 0.0) {

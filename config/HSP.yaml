@@ -12,7 +12,7 @@ navigation_BVP:
     # Additional parameters for Gauss-Seidel solver
     gs_max_time_s: 0.18
     gs_iter_chunk: 50
-    gs_tol: 1e-50
+    gs_tol: 0.0
 
 exploration_BVP:
   ros__parameters:
