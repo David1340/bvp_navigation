@@ -7,11 +7,12 @@ navigation_BVP:
     working_grid_resolution: 0.2
     solver_type: "Gauss-Seidel" #Gauss-Seidel or One-shot
     publish_mapa_bvp: true
-    threshold_gradient: 1e-30
+    threshold_gradient: 0.0
     # Additional parameters for Gauss-Seidel solver
     gs_max_time_s: 0.18
     gs_iter_chunk: 50
     gs_tol: 0.0
+    reachable_check_period_s: 1.0
 
 exploration_BVP:
   ros__parameters:
@@ -28,4 +29,4 @@ exploration_BVP:
     gs_iter_chunk: 50
     gs_tol: 0.0
     experiment_service: false
-    reachable_check_period_s: 10.0
+    reachable_check_period_s: 1.0

@@ -41,7 +41,7 @@ class ExplorationNode : public rclcpp::Node
             trust_range_ = this->declare_parameter("trust_range", 3.0);
             theta_ = this->declare_parameter("theta", 0.0);
             ep_ = this->declare_parameter("ep", 0.0);
-            threshold_gradient = this->declare_parameter("threshold_gradient", 1e-9);
+            threshold_gradient = this->declare_parameter("threshold_gradient", 0.0);
             solver_type_ = this->declare_parameter("solver_type", "One-shot");
             publish_mapa_bvp_ = this->declare_parameter("publish_mapa_bvp", true);
             working_grid_resolution_ = this->declare_parameter("working_grid_resolution", 0.2);

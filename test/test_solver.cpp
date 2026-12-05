@@ -341,3 +341,12 @@ TEST(IndiceDaGrade, ArredondarDaACelulaQueContemOPonto) {
         EXPECT_EQ(static_cast<int>(std::round(worldToGridIndex(w, origin, res))), expected) << "w=" << w;
     }
 }
+
+// Navigation: a goal next to a wall must count as reachable
+TEST(Alcancabilidade, DestinoJuntoAParedeNaNavegacao) {
+    Eigen::MatrixXi map = Eigen::MatrixXi::Ones(5, 6);
+    map.col(5).setZero();               // wall on the right
+    const Cells goal = {{4, 2}};        // free cell next to the wall
+    EXPECT_FALSE(hasReachableDestinationFromPose(map, goal, 0.0, 2.0));         // exploration rule
+    EXPECT_TRUE(hasReachableDestinationFromPose(map, goal, 0.0, 2.0, false));   // navigation
+}

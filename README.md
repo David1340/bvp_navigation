@@ -355,12 +355,12 @@ Defaults are the values used when a parameter is missing from the YAML file.
 | `working_grid_resolution` | 0.2 | 0.2 | Resolution (m) of the grid where the BVP is solved. If $\le 0$, the map resolution is used. |
 | `time_scan_expiration` | 1.0 | 5.0 | Lifetime (s) of obstacles taken from the laser scan. |
 | `trust_range` | 0.6 | 3.0 | Only scan points closer than this distance (m) are added as obstacles. |
-| `threshold_gradient` | 1e-30 | 1e-9 | Gradient norm below which the field is considered null at the robot position. |
+| `threshold_gradient` | 0.0 | 0.0 | Gradient norm below which the field is considered null at the robot position. With 0, only an exactly null gradient counts. A positive value depends on the map and the formulation: the field decays by several orders of magnitude per cell in narrow corridors. |
 | `publish_mapa_bvp` | true | true | Publish the grid used by the solver on `mapa_bvp`. |
 | `gs_max_time_s` | 0.18 | 0.18 | `Gauss-Seidel` only: time budget (s) per field update. |
 | `gs_iter_chunk` | 50 | 200 | `Gauss-Seidel` only: iterations per internal call. |
 | `gs_tol` | 0.0 | 0.0 | `Gauss-Seidel` only: convergence tolerance on the mean change per cell. With 0, it stops only when no cell changes; a positive value can stop too early where the field is very small (HSP, combined BVP). |
-| `reachable_check_period_s` | – | 1.0 | Period (s) of the check for a reachable unknown cell. |
+| `reachable_check_period_s` | 1.0 | 1.0 | Period (s) of the check for a reachable destination (goal in `navigation`, unknown cell in `exploration`). |
 | `experiment_service` | – | false | Call `/finish_experiment` when the exploration ends. |
 
 Valid ranges: $0 < k \le 1$, $0 \le \epsilon < 2$, and `solver_type` equal to `One-shot` or `Gauss-Seidel`. Outside these ranges the field can have local minima, so the node logs a fatal error and exits.
@@ -372,7 +372,7 @@ Valid ranges: $0 < k \le 1$, $0 \le \epsilon < 2$, and `solver_type` equal to `O
 
 ### Behavior with null gradient
 
-- `navigation`: if the gradient norm is below `threshold_gradient`, the goal is considered unreachable from the current position. The robot stops and waits for a map update.
+- `navigation`: every `reachable_check_period_s` (and at once when the goal changes), a search over the free cells checks whether the goal can be reached from the robot position. If not, or if the gradient norm is at most `threshold_gradient`, the robot stops and keeps the goal, waiting for a map update.
 - `exploration`: the mission ends when no unknown cell is reachable, or when the gradient stays null for 10 s outside an unknown cell. The trajectory and the metrics are then written to `src/bvp_navigation/test/results/last_experiment/` (path relative to the workspace root), and `/finish_experiment` is called if `experiment_service` is true.
 
 ## API

@@ -45,11 +45,15 @@ inline bool hasObstacle4Neighbor(const Eigen::MatrixXi & map, int y, int x)
     return false;
 }
 
+// True if some destination cell can be reached from (px, py) through free cells (4-neighbors).
+// skip_destinations_near_obstacles: ignore destinations with an obstacle 4-neighbor
+// (used in exploration; navigation passes false, since a goal may be next to a wall).
 inline bool hasReachableDestinationFromPose(
     const Eigen::MatrixXi & map_bvp,
     const std::vector<std::pair<int, int>> & pdes,
     double px,
-    double py)
+    double py,
+    bool skip_destinations_near_obstacles = true)
 {
     if (map_bvp.size() == 0 || pdes.empty()) {
         return false;
@@ -99,7 +103,7 @@ inline bool hasReachableDestinationFromPose(
         if (map_bvp(y, x) != 1) {
             continue;
         }
-        if (hasObstacle4Neighbor(map_bvp, y, x)) {
+        if (skip_destinations_near_obstacles && hasObstacle4Neighbor(map_bvp, y, x)) {
             continue;
         }
         destination_mask[static_cast<size_t>(y * cols + x)] = 1;

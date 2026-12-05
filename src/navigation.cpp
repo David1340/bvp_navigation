@@ -38,13 +38,14 @@ class NavigationNode : public rclcpp::Node
             trust_range_ = this->declare_parameter("trust_range", 0.6);
             theta_ = this->declare_parameter("theta", 0.0);
             ep_ = this->declare_parameter("ep", 0.0);
-            threshold_gradient = this->declare_parameter("threshold_gradient", 1e-30);
+            threshold_gradient = this->declare_parameter("threshold_gradient", 0.0);
             solver_type_ = this->declare_parameter("solver_type", "Gauss-Seidel");
             publish_mapa_bvp_ = this->declare_parameter("publish_mapa_bvp", true);
             working_grid_resolution_ = this->declare_parameter("working_grid_resolution", 0.2);
             gs_max_time_s_ = this->declare_parameter("gs_max_time_s", 0.18);
             gs_iter_chunk_ = this->declare_parameter("gs_iter_chunk", 50);
             gs_tol_ = this->declare_parameter("gs_tol", 0.0);
+            reachable_check_period_s_ = this->declare_parameter("reachable_check_period_s", 1.0);
             if (working_grid_resolution_ <= 0.0) {
                 RCLCPP_WARN(this->get_logger(), "working_grid_resolution <= 0.0. Using map native resolution.");
             }
@@ -54,6 +55,14 @@ class NavigationNode : public rclcpp::Node
                 RCLCPP_FATAL(this->get_logger(), "Parâmetros inválidos: %s", param_error.c_str());
                 throw std::invalid_argument(param_error);
             }
+            if (reachable_check_period_s_ <= 0.0) {
+                reachable_check_period_s_ = 1.0;
+                RCLCPP_WARN(this->get_logger(), "reachable_check_period_s <= 0.0, setting to 1.0s");
+            }
+            constexpr double kCmdVelPeriodS = 0.05;
+            reachable_check_every_n_calls_ = std::max<int>(
+                1, static_cast<int>(std::lround(reachable_check_period_s_ / kCmdVelPeriodS)));
+            reachable_check_counter_ = reachable_check_every_n_calls_;
             if(gs_max_time_s_ > 0.18){
                 gs_max_time_s_ = 0.18;
                 RCLCPP_WARN(this->get_logger(), "gs_max_time_s is too high, setting to 0.18");
@@ -72,9 +81,11 @@ class NavigationNode : public rclcpp::Node
                                             "publish_mapa_bvp = %s.\n"
                                             "gs_max_time_s = %.4f.\n"
                                             "gs_iter_chunk = %d.\n"
-                                            "gs_tol = %.3e.\n",
+                                            "gs_tol = %.3e.\n"
+                                            "reachable_check_period_s = %.3f (a cada %d callbacks).\n",
                                             Vmax_, Wmax_, k_, time_scan_expiration_, trust_range_, working_grid_resolution_, theta_, ep_,
-                                            solver_type_.c_str(), publish_mapa_bvp_ ? "true" : "false", gs_max_time_s_, gs_iter_chunk_, gs_tol_);
+                                            solver_type_.c_str(), publish_mapa_bvp_ ? "true" : "false", gs_max_time_s_, gs_iter_chunk_, gs_tol_,
+                                            reachable_check_period_s_, reachable_check_every_n_calls_);
             std::this_thread::sleep_for(std::chrono::seconds(3));
 
             tf_buffer_ = std::make_shared<tf2_ros::Buffer>(this->get_clock());
@@ -379,6 +390,8 @@ class NavigationNode : public rclcpp::Node
                 double yaw = tf2::getYaw(tf.transform.rotation);
 
                 Eigen::MatrixXd U_local;
+                Eigen::MatrixXi map_bvp_local;
+                std::vector<std::pair<int,int>> pdes_local;
                 std::vector<double> goal_local;
                 std::vector<double> origin_map_bpv_local;
                 double resolution_local = 0.0;
@@ -386,6 +399,8 @@ class NavigationNode : public rclcpp::Node
                     std::lock_guard<std::mutex> lock(map_mutex_);
                     pose_ = std::vector<double>{x, y, yaw};
                     U_local = U;
+                    map_bvp_local = map_BVP_;
+                    pdes_local = pdes_BVP_;
                     goal_local = goal_;
                     origin_map_bpv_local = originMap_BPV_;
                     resolution_local = resolution_;
@@ -397,7 +412,27 @@ class NavigationNode : public rclcpp::Node
                     double py = worldToGridIndex(pose_[1], origin_map_bpv_local[1], resolution_local);
                     std::vector<double> grad = bilinearGradient(U_local, px, py);
                     double norm = std::hypot(grad[0], grad[1]);
-                    if(norm < threshold_gradient){
+
+                    // Same pattern as exploration: check every reachable_check_period_s, and at once
+                    // when the goal cell changes
+                    if (reachable_check_counter_ >= reachable_check_every_n_calls_ || pdes_local != last_checked_pdes_) {
+                        last_has_reachable_destination_ =
+                            hasReachableDestinationFromPose(map_bvp_local, pdes_local, px, py, false);
+                        last_checked_pdes_ = pdes_local;
+                        reachable_check_counter_ = 0;
+                    }
+                    reachable_check_counter_++;
+                    if (!last_has_reachable_destination_) {
+                        // The goal may become reachable when the map changes: stop and keep the goal
+                        RCLCPP_WARN_THROTTLE(this->get_logger(), *this->get_clock(), kLogThrottleMs,
+                                             "Destino inalcançável a partir da posição atual: aguardando mudança no mapa.");
+                        msg_cmd_vel.linear.x = 0.0;
+                        msg_cmd_vel.angular.z = 0.0;
+                        cmd_vel_pub_->publish(msg_cmd_vel);
+                        return;
+                    }
+
+                    if(norm <= threshold_gradient){  // <=: with threshold 0, an exactly null gradient stops the robot
                         bool should_warn = false;
                         {
                             std::lock_guard<std::mutex> lock(map_mutex_);
@@ -407,7 +442,7 @@ class NavigationNode : public rclcpp::Node
                             }
                         }
                         if (should_warn) {
-                            RCLCPP_WARN(this->get_logger(), "Gradiente nulo (%.1e < %.1e), o destino não é alcançável a partir da posição atual.", norm, threshold_gradient);
+                            RCLCPP_WARN(this->get_logger(), "Gradiente nulo (%.1e <= %.1e), o destino não é alcançável a partir da posição atual.", norm, threshold_gradient);
                         }
                         msg_cmd_vel.linear.x = 0.0;
                         msg_cmd_vel.angular.z = 0.0;
@@ -492,6 +527,12 @@ class NavigationNode : public rclcpp::Node
         double gs_tol_;
         double threshold_gradient;
         bool gradient_null_warned_ = false;
+        // Reachability check (send_cmd_vel thread only)
+        double reachable_check_period_s_;
+        int reachable_check_every_n_calls_ = 20;
+        int reachable_check_counter_ = 20;
+        bool last_has_reachable_destination_ = true;
+        std::vector<std::pair<int,int>> last_checked_pdes_;
         double working_grid_resolution_;
         bool publish_mapa_bvp_;
         
