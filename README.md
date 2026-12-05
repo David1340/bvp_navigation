@@ -349,7 +349,7 @@ Defaults are the values used when a parameter is missing from the YAML file.
 | `linear_max_velocity` | 0.2457 | 0.2457 | Maximum forward speed $V_{\max}$ (m/s). |
 | `angular_max_velocity` | 3.7655 | 3.7655 | Maximum angular speed $W_{\max}$ (rad/s). |
 | `constant_k` | 1.0 | 1.0 | Solver constant $k = 4/(4+\beta^2)$, with $\beta^2$ in grid-cell units. $k = 1$ gives $\beta^2 = 0$. |
-| `ep` | 0.0 | 0.0 | Strength $\epsilon$ of the oriented term. |
+| `ep` | 0.0 | 0.0 | Strength $\epsilon$ of the oriented term, in grid-cell units. |
 | `theta` | 0.0 | 0.0 | Direction $\theta$ of the vector $\vec{v}$ (rad). |
 | `solver_type` | `Gauss-Seidel` | `One-shot` | Field solver, see below. |
 | `working_grid_resolution` | 0.2 | 0.2 | Resolution (m) of the grid where the BVP is solved. If $\le 0$, the map resolution is used. |
@@ -364,6 +364,27 @@ Defaults are the values used when a parameter is missing from the YAML file.
 | `experiment_service` | – | false | Call `/finish_experiment` when the exploration ends. |
 
 Valid ranges: $0 < k \le 1$, $0 \le \epsilon < 2$, and `solver_type` equal to `One-shot` or `Gauss-Seidel`. Outside these ranges the field can have local minima, so the node logs a fatal error and exits.
+
+### Units of `constant_k` and `ep`
+
+The solver discretizes the BVP taking the grid spacing as one cell. The update of a free cell is
+
+```math
+U_{j,i} = k\left[\left(\tfrac14 + \tfrac{\epsilon v_y}{8}\right)U_{j+1,i} + \left(\tfrac14 - \tfrac{\epsilon v_y}{8}\right)U_{j-1,i} + \left(\tfrac14 + \tfrac{\epsilon v_x}{8}\right)U_{j,i+1} + \left(\tfrac14 - \tfrac{\epsilon v_x}{8}\right)U_{j,i-1}\right]
+```
+
+so $\beta^2$ (through $k$) and $\epsilon$ are given in grid-cell units. The values in physical units are
+
+```math
+\beta^2_{\text{m}} = \frac{\beta^2}{h^2} = \frac{4(1-k)}{k\,h^2}\ \ [\text{m}^{-2}], \qquad \epsilon_{\text{m}} = \frac{\epsilon}{h}\ \ [\text{m}^{-1}],
+```
+
+with $h$ = `working_grid_resolution` (or the map resolution, if it is larger or not set). For example, with $h = 0.2$ m, `constant_k: 0.8649` gives $\beta^2 = 0.625$ per cell, that is $15.6\ \text{m}^{-2}$, and `ep: 0.5` gives $2.5\ \text{m}^{-1}$.
+
+Consequences:
+
+- The same parameter file describes a different physical problem at another resolution. Report `constant_k`, `ep` and the grid resolution together.
+- The range $0 \le \epsilon < 2$ keeps every coefficient $\tfrac14 \pm \epsilon v/8$ positive, which avoids local minima. It is a condition on the discrete stencil, so it holds for any resolution.
 
 ### Solvers
 
