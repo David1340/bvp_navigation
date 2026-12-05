@@ -325,3 +325,19 @@ TEST(AlinharCampo, SemSobreposicaoDaZeros) {
     const Eigen::MatrixXd U = numberedField(3, 4);
     EXPECT_TRUE(alignField(U, {0.0, 0.0}, {10.0, 10.0}, kRes, 3, 4).isZero(0.0));
 }
+
+// worldToGridIndex: cell centers at integer indices (OccupancyGrid convention)
+TEST(IndiceDaGrade, CentroDaCelulaDaIndiceInteiro) {
+    const double origin = -1.3, res = 0.2;
+    for (int i = 0; i < 20; ++i) {
+        EXPECT_NEAR(worldToGridIndex(origin + (i + 0.5) * res, origin, res), i, 1e-12);
+    }
+}
+
+TEST(IndiceDaGrade, ArredondarDaACelulaQueContemOPonto) {
+    const double origin = -1.3, res = 0.2;
+    for (double w = origin + 0.013; w < origin + 4.0; w += 0.037) {
+        const int expected = static_cast<int>(std::floor((w - origin) / res));
+        EXPECT_EQ(static_cast<int>(std::round(worldToGridIndex(w, origin, res))), expected) << "w=" << w;
+    }
+}

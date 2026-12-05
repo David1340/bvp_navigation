@@ -301,8 +301,10 @@ class NavigationNode : public rclcpp::Node
                         (now - last_seen_scan_local(j, i)) < time_scan_expiration_) {
                         const double j_scan = j * resolution_local + origin_scan_local[1];
                         const double i_scan = i * resolution_local + origin_scan_local[0];
-                        const int j_bvp = static_cast<int>(std::floor((j_scan - origin_map_bpv_local[1]) / resolution_local));
-                        const int i_bvp = static_cast<int>(std::floor((i_scan - origin_map_bpv_local[0]) / resolution_local));
+                        // round: BVP cell that contains the center of the scan cell (the grids may be
+                        // misaligned by a fraction of a cell)
+                        const int j_bvp = static_cast<int>(std::round((j_scan - origin_map_bpv_local[1]) / resolution_local));
+                        const int i_bvp = static_cast<int>(std::round((i_scan - origin_map_bpv_local[0]) / resolution_local));
                         if (j_bvp >= 0 && j_bvp < map_bvp_local.rows() && i_bvp >= 0 && i_bvp < map_bvp_local.cols()) {
                             map_bvp_local(j_bvp, i_bvp) = 0;
                         }
@@ -391,8 +393,8 @@ class NavigationNode : public rclcpp::Node
 
                 if(U_local.size() > 0 && !goal_local.empty() && origin_map_bpv_local.size() == 2 && resolution_local > 0.0){
                     auto msg_cmd_vel = geometry_msgs::msg::Twist();
-                    double px = (pose_[0] - origin_map_bpv_local[0]) / resolution_local;
-                    double py = (pose_[1] - origin_map_bpv_local[1]) / resolution_local;
+                    double px = worldToGridIndex(pose_[0], origin_map_bpv_local[0], resolution_local);
+                    double py = worldToGridIndex(pose_[1], origin_map_bpv_local[1], resolution_local);
                     std::vector<double> grad = bilinearGradient(U_local, px, py);
                     double norm = std::hypot(grad[0], grad[1]);
                     if(norm < threshold_gradient){

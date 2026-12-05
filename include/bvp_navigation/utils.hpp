@@ -22,6 +22,15 @@ inline void normalize2D(double& x, double& y)
     }
 }
 
+// Continuous grid index of a world coordinate, following the OccupancyGrid
+// convention: cell i covers [origin + i*res, origin + (i+1)*res), so the value
+// U(j, i) is at the cell center and cell centers are at integer indices.
+// round() of the result gives the cell that contains w.
+inline double worldToGridIndex(double w, double origin, double resolution)
+{
+    return (w - origin) / resolution - 0.5;
+}
+
 inline bool hasObstacle4Neighbor(const Eigen::MatrixXi & map, int y, int x)
 {
     static const int kDx[4] = {1, -1, 0, 0};

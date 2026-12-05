@@ -411,8 +411,8 @@ class ExplorationNode : public rclcpp::Node
 
                 if(U_local.size() > 0 && !pdes_local.empty() && origin_map_bpv_local.size() == 2 && resolution_local > 0.0 && map_bvp_local.size() > 0){
                     auto msg_cmd_vel = geometry_msgs::msg::Twist();
-                    double px = (pose_[0] - origin_map_bpv_local[0]) / resolution_local;
-                    double py = (pose_[1] - origin_map_bpv_local[1]) / resolution_local;
+                    double px = worldToGridIndex(pose_[0], origin_map_bpv_local[0], resolution_local);
+                    double py = worldToGridIndex(pose_[1], origin_map_bpv_local[1], resolution_local);
                     int px_int = static_cast<int>(std::round(px));
                     int py_int = static_cast<int>(std::round(py));
                     // Read U only if the robot's cell exists in the grid
