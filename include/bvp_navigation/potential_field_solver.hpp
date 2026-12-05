@@ -15,6 +15,13 @@ std::string checkSolverParameters(const std::string& solver_type, double k, doub
 bool BVP_GS(Eigen::MatrixXi& map, Eigen::MatrixXd& U, std::vector<std::pair<int,int>> Pdes, 
     double k_, const double ep, const double theta, int max_iter, double tol);
 
+// Places the field U, computed on a grid with origin old_origin, on a grid of
+// rows x cols with origin new_origin (same resolution), so that each value stays
+// at the same world position. The shift is rounded to whole cells; cells with no
+// previous value are 0. Used to warm start Gauss-Seidel after the map origin moves.
+Eigen::MatrixXd alignField(const Eigen::MatrixXd& U, const std::vector<double>& old_origin,
+    const std::vector<double>& new_origin, double resolution, Eigen::Index rows, Eigen::Index cols);
+
 // Runs BVP_GS in chunks until it converges or max_time_s is exceeded.
 // On entry U holds the previous field (may be empty or have another size);
 // on exit it has the size of map. Returns true if it converged.

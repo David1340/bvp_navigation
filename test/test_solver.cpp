@@ -266,3 +266,62 @@ TEST(Referencia, DISABLED_GerarReferencia) {
         }
     }
 }
+
+// alignField: warm start of Gauss-Seidel after the map origin moves
+namespace {
+const double kRes = 0.2;
+
+Eigen::MatrixXd numberedField(int rows, int cols) {
+    Eigen::MatrixXd U(rows, cols);
+    for (int j = 0; j < rows; ++j) {
+        for (int i = 0; i < cols; ++i) {
+            U(j, i) = -(1.0 + 10 * j + i);  // distinct non-zero values
+        }
+    }
+    return U;
+}
+}  // namespace
+
+TEST(AlinharCampo, MesmaOrigemCopiaDireto) {
+    const Eigen::MatrixXd U = numberedField(3, 4);
+    EXPECT_TRUE(alignField(U, {1.0, 2.0}, {1.0, 2.0}, kRes, 3, 4).isApprox(U, 0.0));
+}
+
+TEST(AlinharCampo, MapaCresceParaTrasDeslocaOCampo) {
+    // Origin moves 2 cells in -x and 1 in -y: old (j, i) goes to new (j + 1, i + 2)
+    const Eigen::MatrixXd U = numberedField(3, 4);
+    const Eigen::MatrixXd A = alignField(U, {0.0, 0.0}, {-2 * kRes, -1 * kRes}, kRes, 4, 6);
+    ASSERT_EQ(A.rows(), 4);
+    ASSERT_EQ(A.cols(), 6);
+    for (int j = 0; j < 4; ++j) {
+        for (int i = 0; i < 6; ++i) {
+            const bool from_old = j >= 1 && i >= 2;
+            EXPECT_EQ(A(j, i), from_old ? U(j - 1, i - 2) : 0.0) << "j=" << j << " i=" << i;
+        }
+    }
+}
+
+TEST(AlinharCampo, OrigemAvancaDescartaOQueSaiu) {
+    // Origin moves 1 cell in +x: old (j, i) goes to new (j, i - 1); old column 0 is dropped
+    const Eigen::MatrixXd U = numberedField(3, 4);
+    const Eigen::MatrixXd A = alignField(U, {0.0, 0.0}, {kRes, 0.0}, kRes, 3, 4);
+    for (int j = 0; j < 3; ++j) {
+        for (int i = 0; i < 4; ++i) {
+            EXPECT_EQ(A(j, i), i < 3 ? U(j, i + 1) : 0.0) << "j=" << j << " i=" << i;
+        }
+    }
+}
+
+TEST(AlinharCampo, FracaoDeCelulaArredonda) {
+    const Eigen::MatrixXd U = numberedField(3, 4);
+    // 0.3 cell: no shift; 0.7 cell: one cell
+    EXPECT_TRUE(alignField(U, {0.0, 0.0}, {-0.3 * kRes, 0.0}, kRes, 3, 4).isApprox(U, 0.0));
+    const Eigen::MatrixXd A = alignField(U, {0.0, 0.0}, {-0.7 * kRes, 0.0}, kRes, 3, 5);
+    EXPECT_EQ(A(0, 1), U(0, 0));
+    EXPECT_EQ(A(0, 0), 0.0);
+}
+
+TEST(AlinharCampo, SemSobreposicaoDaZeros) {
+    const Eigen::MatrixXd U = numberedField(3, 4);
+    EXPECT_TRUE(alignField(U, {0.0, 0.0}, {10.0, 10.0}, kRes, 3, 4).isZero(0.0));
+}

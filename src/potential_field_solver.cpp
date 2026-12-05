@@ -1,6 +1,8 @@
 #include "bvp_navigation/potential_field_solver.hpp"
 #include <bvp_navigation/utils.hpp>
+#include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <iostream>
 #include <sstream>
 #include <string>
@@ -116,6 +118,23 @@ bool BVP_GS(Eigen::MatrixXi& map, Eigen::MatrixXd& U, std::vector<std::pair<int,
     //std::cout << "Converged in " << cont << " iterations." << std::endl;
     bool converged = (cont < max_iter);
     return converged;
+}
+
+Eigen::MatrixXd alignField(const Eigen::MatrixXd& U, const std::vector<double>& old_origin,
+    const std::vector<double>& new_origin, double resolution, Eigen::Index rows, Eigen::Index cols){
+    Eigen::MatrixXd aligned = Eigen::MatrixXd::Zero(rows, cols);
+    // Old cell (j, i) is new cell (j + dj, i + di)
+    const Eigen::Index di = static_cast<Eigen::Index>(std::lround((old_origin[0] - new_origin[0]) / resolution));
+    const Eigen::Index dj = static_cast<Eigen::Index>(std::lround((old_origin[1] - new_origin[1]) / resolution));
+    // Overlap of both grids, in old-grid indices
+    const Eigen::Index j0 = std::max<Eigen::Index>(0, -dj);
+    const Eigen::Index i0 = std::max<Eigen::Index>(0, -di);
+    const Eigen::Index j1 = std::min<Eigen::Index>(U.rows(), rows - dj);
+    const Eigen::Index i1 = std::min<Eigen::Index>(U.cols(), cols - di);
+    if (j1 > j0 && i1 > i0) {
+        aligned.block(j0 + dj, i0 + di, j1 - j0, i1 - i0) = U.block(j0, i0, j1 - j0, i1 - i0);
+    }
+    return aligned;
 }
 
 bool BVP_GS_timed(Eigen::MatrixXi& map, Eigen::MatrixXd& U, const std::vector<std::pair<int,int>>& Pdes,

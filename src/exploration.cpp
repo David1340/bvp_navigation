@@ -249,6 +249,7 @@ class ExplorationNode : public rclcpp::Node
             std::vector<double> origin_scan_local;
             std::vector<std::pair<int,int>> pdes_local;
             Eigen::MatrixXd U_previous;
+            std::vector<double> origin_previous;  // origin of the grid of U_previous
             double resolution_local = 0.0;
 
             {
@@ -265,6 +266,7 @@ class ExplorationNode : public rclcpp::Node
                 origin_scan_local = originScan_;
                 pdes_local = Pdes_;
                 U_previous = U;
+                origin_previous = originMap_BPV_;
                 resolution_local = resolution_;
             }
 
@@ -296,6 +298,11 @@ class ExplorationNode : public rclcpp::Node
                 converged_local = true;
             }else if(solver_type_ == "Gauss-Seidel"){
                 const auto start = std::chrono::steady_clock::now();
+                // Warm start: put the previous field at the same world position on the new grid
+                if (U_previous.size() > 0 && origin_previous.size() == 2) {
+                    U_previous = alignField(U_previous, origin_previous, origin_map_bpv_local, resolution_local,
+                                            map_bvp_local.rows(), map_bvp_local.cols());
+                }
                 U_local = std::move(U_previous);
                 converged_local = BVP_GS_timed(map_bvp_local, U_local, pdes_local, k_, ep_, theta_,
                                                gs_iter_chunk_, gs_tol_, gs_max_time_s_);
